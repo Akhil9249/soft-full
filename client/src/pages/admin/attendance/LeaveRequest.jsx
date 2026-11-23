@@ -39,6 +39,7 @@ const LeaveRequest = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const [pageSize, setPageSize] = useState(5);
   // Pagination state
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -149,7 +150,8 @@ const LeaveRequest = () => {
     branch = '',
     month = '',
     year = '',
-    date = ''
+    date = '',
+    limit = pageSize
   ) => {
     try {
       setLoading(true);
@@ -163,10 +165,11 @@ const LeaveRequest = () => {
         }
       }
 
+      const currentLimit = limit || pageSize || 5;
       // Build query parameters
       const queryParams = new URLSearchParams({
         page: page.toString(),
-        limit: pagination.limit.toString()
+        limit: currentLimit.toString()
       });
 
       if (search) queryParams.append('search', search);
@@ -192,10 +195,17 @@ const LeaveRequest = () => {
   };
 
   // Pagination handlers
+  const handleLimitChange = (newLimit) => {
+    if (newLimit === pageSize) return;
+    setPageSize(newLimit);
+    setPagination(prev => ({ ...prev, limit: newLimit, currentPage: 1 }));
+    fetchLeaveRequests(1, searchTerm, selectedBranch, selectedMonth, selectedYear, selectedDate, newLimit);
+  };
+
   const handlePageChange = (newPage) => {
     if (newPage >= 1 && newPage <= pagination.totalPages) {
       setPagination(prev => ({ ...prev, currentPage: newPage }));
-      fetchLeaveRequests(newPage, searchTerm, selectedBranch, selectedMonth, selectedYear, selectedDate);
+      fetchLeaveRequests(newPage, searchTerm, selectedBranch, selectedMonth, selectedYear, selectedDate, pageSize);
     }
   };
 
@@ -209,7 +219,7 @@ const LeaveRequest = () => {
     }
 
     const timeoutId = setTimeout(() => {
-      fetchLeaveRequests(1, searchTerm, selectedBranch, selectedMonth, selectedYear, selectedDate);
+      fetchLeaveRequests(1, searchTerm, selectedBranch, selectedMonth, selectedYear, selectedDate, pageSize);
     }, 500); // 500ms debounce
 
     return () => clearTimeout(timeoutId);
@@ -694,7 +704,7 @@ const LeaveRequest = () => {
           </div>
 
           {/* Pagination Controls */}
-          {pagination.totalPages > 1 && (
+          {(pagination.totalCount > 0 || pagination.totalPages > 1) && (
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-white border-t border-gray-200">
               <div className="flex items-center text-xs sm:text-sm text-gray-700 text-center sm:text-left">
                 <span>
@@ -703,11 +713,31 @@ const LeaveRequest = () => {
               </div>
 
               <div className="flex items-center space-x-2">
+                {/* Limit Selector (5, 10, 15) */}
+                <div className="flex items-center space-x-1 mr-2">
+                  {[5, 10, 15].map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => handleLimitChange(size)}
+                      disabled={loading}
+                      className={`px-3 py-1.5 sm:py-2 text-sm font-medium rounded-md border transition-colors duration-200 ${
+                        pageSize === size
+                          ? 'text-white bg-orange-500 border-orange-500 shadow-sm font-semibold'
+                          : 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                      } ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                      title={`Show ${size} per page`}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+
                 {/* Previous Button */}
                 <button
                   onClick={() => handlePageChange(pagination.currentPage - 1)}
                   disabled={!pagination.hasPrevPage || loading}
-                  className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${
+                  className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
                     pagination.hasPrevPage && !loading
                       ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                       : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
@@ -730,7 +760,7 @@ const LeaveRequest = () => {
                 <button
                   onClick={() => handlePageChange(pagination.currentPage + 1)}
                   disabled={!pagination.hasNextPage || loading}
-                  className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${
+                  className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
                     pagination.hasNextPage && !loading
                       ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                       : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'

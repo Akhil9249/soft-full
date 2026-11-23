@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BookOpen,
@@ -15,13 +15,15 @@ import {
   Calendar,
   FileText,
   BookMarked,
-  X
+  X,
+  ShieldAlert
 } from 'lucide-react';
 import AdminService from '../../../services/admin-api-service/AdminService';
 import useAuth from '../../../hooks/useAuth';
 
 const PAGES_LIST = [
   { name: 'Dashboard', path: '/dashboard', category: 'General' },
+  { name: 'Role Management', path: '/', category: 'Administration' },
   { name: 'Staff Management', path: '/staff-management', category: 'Administration' },
   { name: 'Student Management', path: '/student-management', category: 'Administration' },
   { name: 'Courses', path: '/courses', category: 'Course Management' },
@@ -34,12 +36,14 @@ const PAGES_LIST = [
   { name: 'Timings', path: '/timings', category: 'Schedule' },
   { name: 'Task Management', path: '/task-management', category: 'Task Management' },
   { name: 'Material', path: '/material', category: 'Task Management' },
+  { name: 'Task Evaluation', path: '/task-evaluation', category: 'Task Management' },
   { name: 'Student Attendance', path: '/student-attendance', category: 'Attendance' },
   { name: 'Leave Request', path: '/leave-request', category: 'Attendance' },
-  { name: 'Attendance Report', path: '/temp', category: 'Attendance' },
   { name: 'Static Pages', path: '/static-pages', category: 'Settings' },
   { name: 'Notifications', path: '/notification', category: 'Settings' },
-  { name: 'Branch', path: '/branch', category: 'Settings' }
+  { name: 'Branch', path: '/branch', category: 'Settings' },
+  { name: 'Settings', path: '/settings', category: 'Settings' },
+  { name: 'Details Settings', path: '/detailssettings', category: 'Settings' }
 ];
 
 import dataScienceImg from '../../../assets/dashboard/DATA SCIENCE.jpg';
@@ -94,7 +98,7 @@ const CourseThumbnail = ({ course, index }) => {
 export default function Dashboard() {
   const navigate = useNavigate();
   const { auth, setAuth } = useAuth();
-  const { getCoursesData, getInternsData, getBatchesData, getStaffData, getUserProfile } = AdminService();
+  const { getCoursesData, getInternsData, getBatchesData, getStaffData, getUserProfile, getRolePermissions } = AdminService();
 
   const [permissions, setPermissions] = useState(() => {
     try {
@@ -106,7 +110,8 @@ export default function Dashboard() {
   });
 
   const userRole = (auth?.role || localStorage.getItem("role") || "").toLowerCase().trim();
-  const isSuperAdminOrAdmin = ["super admin", "admin", "branch admin"].includes(userRole);
+  const isSuperAdmin = userRole === "super admin" || userRole === "superadmin";
+  const isSuperAdminOrAdmin = isSuperAdmin || ["admin", "branch admin"].includes(userRole);
 
   const [statsData, setStatsData] = useState({ courses: 0, interns: 0, batches: 0, staff: 0 });
   const [recentCourses, setRecentCourses] = useState([]);
@@ -129,24 +134,62 @@ export default function Dashboard() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const searchRef = useRef(null);
 
-  // Fetch permissions if not already present in state/localStorage for staff
+  // Fetch permissions if not already present in state/localStorage
   useEffect(() => {
     const token = localStorage.getItem("accessToken");
-    if (!isSuperAdminOrAdmin && !permissions && token) {
-      getUserProfile()
-        .then((res) => {
-          const userPerms = res?.data?.user?.permissions;
-          if (userPerms) {
-            setPermissions(userPerms);
-            localStorage.setItem("permissions", JSON.stringify(userPerms));
-            setAuth((prev) => ({ ...prev, permissions: userPerms }));
+    if (!token || isSuperAdmin) return;
+
+    let isMounted = true;
+    const fetchPerms = async () => {
+      try {
+        const res = await getUserProfile();
+        let userPerms = res?.data?.user?.permissions;
+        if (!userPerms && userRole && getRolePermissions) {
+          const roleRes = await getRolePermissions(userRole);
+          userPerms = roleRes?.data?.permissions || roleRes?.permissions;
+        }
+        if (userPerms && isMounted) {
+          setPermissions(userPerms);
+          localStorage.setItem("permissions", JSON.stringify(userPerms));
+          setAuth((prev) => ({ ...prev, permissions: userPerms }));
+        }
+      } catch (err) {
+        if (userRole && getRolePermissions) {
+          try {
+            const roleRes = await getRolePermissions(userRole);
+            const userPerms = roleRes?.data?.permissions || roleRes?.permissions;
+            if (userPerms && isMounted) {
+              setPermissions(userPerms);
+              localStorage.setItem("permissions", JSON.stringify(userPerms));
+              setAuth((prev) => ({ ...prev, permissions: userPerms }));
+            }
+          } catch (rErr) {
+            console.error("Error fetching permissions for role in Dashboard:", rErr);
           }
-        })
-        .catch((err) => {
-          console.error("Error fetching user permissions in Dashboard:", err);
-        });
-    }
-  }, [isSuperAdminOrAdmin, permissions, setAuth]);
+        }
+      }
+    };
+
+    fetchPerms();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userRole, isSuperAdmin, setAuth]);
+
+  const [permissionsVersion, setPermissionsVersion] = useState(0);
+
+  useEffect(() => {
+    const handlePermissionsUpdated = () => {
+      setPermissionsVersion((v) => v + 1);
+    };
+    window.addEventListener('permissionsUpdated', handlePermissionsUpdated);
+    window.addEventListener('storage', handlePermissionsUpdated);
+    return () => {
+      window.removeEventListener('permissionsUpdated', handlePermissionsUpdated);
+      window.removeEventListener('storage', handlePermissionsUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -160,31 +203,161 @@ export default function Dashboard() {
     };
   }, []);
 
-  const filteredPages = PAGES_LIST.filter(page => {
-    if (!isSuperAdminOrAdmin && permissions) {
-      if (page.path === '/staff-management' && (!access.staff || !permissions?.mentorManagement?.viewMentor)) return false;
-      if (page.path === '/student-management' && (!access.interns || !permissions?.studentManagement?.viewStudent)) return false;
-      if (page.path === '/courses' && (!access.courses || !permissions?.courseManagement?.viewCourse)) return false;
-      if (page.path === '/batches' && (!access.batches || !permissions?.batchManagement?.viewBatch)) return false;
-      if (page.path === '/mentor-batches' && (!access.batches || !permissions?.batchManagement?.viewBatch)) return false;
-      if (page.path === '/student-attendance' && (!access.interns || !permissions?.studentManagement?.viewStudent)) return false;
-      if (page.path === '/temp' && (!access.interns || !permissions?.studentManagement?.viewStudent)) return false;
-      if (page.path === '/category' && !permissions?.categoryManagement?.viewCategory) return false;
-      if (page.path === '/modules' && !permissions?.moduleManagement?.viewModule) return false;
-      if (page.path === '/topics' && !permissions?.topicManagement?.viewTopic) return false;
-      if (page.path === '/weekly-schedule' && !permissions?.weeklySchedule?.viewSchedule) return false;
-      if (page.path === '/timings' && !permissions?.scheduleTiming?.viewTiming) return false;
-      if (page.path === '/task-management' && !permissions?.taskManagement?.viewTask) return false;
-      if (page.path === '/material' && !permissions?.materialManagement?.viewMaterial) return false;
-      if (page.path === '/leave-request' && !permissions?.leaveRequest?.viewLeave) return false;
-      if (page.path === '/static-pages' && !permissions?.staticPage?.viewPage) return false;
-      if (page.path === '/branch') return false;
+  const [accessDeniedToast, setAccessDeniedToast] = useState(null);
+
+  const showAccessDenied = (pageName) => {
+    const msg = `Access Restricted: You do not have permission to access ${pageName || 'this page'}.`;
+    setAccessDeniedToast(msg);
+    setTimeout(() => {
+      setAccessDeniedToast((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  };
+
+  const pathToMatrixId = {
+    '/': 'role_management',
+    '/role-management': 'role_management',
+    '/staff-management': 'staff_management',
+    '/student-management': 'intern_management',
+    '/courses': 'courses',
+    '/category': 'categories',
+    '/modules': 'modules',
+    '/topics': 'topics',
+    '/task-management': 'task_management',
+    '/task-evaluation': 'task_evaluation',
+    '/material': 'material',
+    '/batches': 'batches',
+    '/timings': 'timings',
+    '/weekly-schedule': 'weekly_schedule',
+    '/mentor-batches': 'mentor_batches',
+    '/student-attendance': 'student_attendance',
+    '/leave-request': 'leave_request',
+    '/static-pages': 'static_pages',
+    '/branch': 'branch',
+    '/notification': 'notification',
+    '/settings': 'permissions',
+    '/details-settings': 'permissions',
+    '/detailssettings': 'permissions',
+    '/detaisl-settings': 'permissions',
+    '/detaislsettings': 'permissions',
+  };
+
+  // Check if a page path is permitted according to role permissions
+  const isPagePermitted = (pagePath) => {
+    // Super Admin has unrestricted access to all pages
+    if (isSuperAdmin) return true;
+
+    // Dashboard itself is always accessible to all logged-in users
+    if (pagePath === '/dashboard') return true;
+
+    // 1. Check if matrix permissions exist for current user role
+    try {
+      const savedMatrix = localStorage.getItem('permissions_matrix_v2');
+      if (savedMatrix && userRole) {
+        const matrix = JSON.parse(savedMatrix);
+        const roleKey = Object.keys(matrix).find(
+          (k) => k.toLowerCase() === userRole.toLowerCase()
+        );
+        if (roleKey && matrix[roleKey]) {
+          const roleData = matrix[roleKey];
+          const matrixId = pathToMatrixId[pagePath];
+          if (matrixId && roleData[matrixId] !== undefined) {
+            return Boolean(roleData[matrixId]?.view);
+          }
+        }
+      }
+    } catch (e) {
+      // ignore
     }
-    return (
-      page.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      page.category.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  });
+
+    let perms = permissions;
+    if (!perms) {
+      try {
+        const saved = localStorage.getItem("permissions");
+        if (saved) perms = JSON.parse(saved);
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (!perms) return false;
+
+    switch (pagePath) {
+      case '/':
+      case '/role-management':
+        return Boolean(perms?.roleManagement?.addRole);
+      case '/staff-management':
+        return Boolean(perms?.mentorManagement?.addMentor);
+      case '/student-management':
+        return Boolean(perms?.studentManagement?.addStudent);
+      case '/category':
+        return Boolean(perms?.categoryManagement?.addCategory);
+      case '/courses':
+        return Boolean(perms?.courseManagement?.addCourse);
+      case '/modules':
+        return Boolean(perms?.moduleManagement?.addModule);
+      case '/topics':
+        return Boolean(perms?.topicManagement?.addTopic);
+      case '/task-management':
+        return Boolean(perms?.taskManagement?.addTask);
+      case '/material':
+        return Boolean(perms?.materialManagement?.addMaterial);
+      case '/task-evaluation':
+        return Boolean(perms?.taskEvaluation?.addTaskEvaluation || perms?.taskEvaluation?.viewTaskEvaluation || perms?.taskManagement?.editTask || perms?.taskManagement?.addTaskEvaluation);
+      case '/batches':
+        return Boolean(perms?.batchManagement?.addBatch);
+      case '/timings':
+        return Boolean(perms?.scheduleTiming?.addTiming || perms?.timingManagement?.addTiming);
+      case '/weekly-schedule':
+        return Boolean(perms?.weeklySchedule?.addSchedule);
+      case '/mentor-batches':
+        return Boolean(perms?.mentorBatches?.addMentorBatches || perms?.mentorBatches?.viewMentorBatches || perms?.mentorCard?.addMentorCard || perms?.batchManagement?.addBatch);
+      case '/student-attendance':
+        return Boolean(perms?.attendanceManagement?.addAttendance);
+      case '/leave-request':
+        return Boolean(perms?.leaveRequestManagement?.addLeaveRequest);
+      case '/static-pages':
+        return Boolean(perms?.staticPage?.addPage);
+      case '/branch':
+        return Boolean(perms?.branchManagement?.addBranch);
+      case '/notification':
+        return Boolean(perms?.notificationManagement?.addNotification);
+      case '/settings':
+      case '/details-settings':
+      case '/detailssettings':
+      case '/detaisl-settings':
+      case '/detaislsettings':
+        return Boolean(perms?.settingsManagement?.addSettings || perms?.settingsManagement?.viewSettings || perms?.roleManagement?.addRole);
+      default:
+        return false;
+    }
+  };
+
+  const handleNavigateWithAccess = (path, pageName) => {
+    if (isPagePermitted(path)) {
+      navigate(path);
+    } else {
+      showAccessDenied(pageName);
+    }
+  };
+
+  const canAccessCourses = useMemo(() => isPagePermitted('/courses'), [permissions, permissionsVersion, isSuperAdmin, userRole]);
+  const canAccessInterns = useMemo(() => isPagePermitted('/student-management'), [permissions, permissionsVersion, isSuperAdmin, userRole]);
+  const canAccessBatches = useMemo(() => isPagePermitted('/batches'), [permissions, permissionsVersion, isSuperAdmin, userRole]);
+  const canAccessStaff = useMemo(() => isPagePermitted('/staff-management'), [permissions, permissionsVersion, isSuperAdmin, userRole]);
+
+  const filteredPages = useMemo(() => {
+    return PAGES_LIST.filter((page) => {
+      // Only list permitted items according to the role
+      if (!isPagePermitted(page.path)) return false;
+
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase().trim();
+      return (
+        page.name.toLowerCase().includes(q) ||
+        page.category.toLowerCase().includes(q)
+      );
+    });
+  }, [permissions, permissionsVersion, isSuperAdmin, userRole, searchQuery]);
 
   const handleViewDetails = (course) => {
     setSelectedCourse(course);
@@ -200,10 +373,10 @@ export default function Dashboard() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const canFetchCourses = isSuperAdminOrAdmin || (permissions ? Boolean(permissions?.courseManagement?.viewCourse) : true);
-        const canFetchBatches = isSuperAdminOrAdmin || (permissions ? Boolean(permissions?.batchManagement?.viewBatch) : true);
-        const canFetchInterns = isSuperAdminOrAdmin || (permissions ? Boolean(permissions?.studentManagement?.viewStudent) : true);
-        const canFetchStaff = isSuperAdminOrAdmin || (permissions ? Boolean(permissions?.mentorManagement?.viewMentor) : true);
+        const canFetchCourses = isSuperAdmin || Boolean(permissions?.courseManagement?.viewCourse || permissions?.courseManagement?.addCourse);
+        const canFetchBatches = isSuperAdmin || Boolean(permissions?.batchManagement?.viewBatch || permissions?.batchManagement?.addBatch);
+        const canFetchInterns = isSuperAdmin || Boolean(permissions?.studentManagement?.viewStudent || permissions?.studentManagement?.addStudent);
+        const canFetchStaff = isSuperAdmin || Boolean(permissions?.mentorManagement?.viewMentor || permissions?.mentorManagement?.addMentor);
 
         // Fetch each endpoint independently so a blocked 403 doesn't abort courses or batches
         const [coursesRes, batchesRes, internsRes, staffRes] = await Promise.all([
@@ -267,7 +440,7 @@ export default function Dashboard() {
       }
     };
     fetchData();
-  }, [permissions, isSuperAdminOrAdmin]);
+  }, [permissions, isSuperAdmin]);
 
   return (
     <div className="min-h-screen bg-[#f8fafd] text-gray-800 font-sans p-4 sm:p-8">
@@ -337,8 +510,9 @@ export default function Dashboard() {
                         <button
                           key={page.path}
                           onClick={() => {
-                            navigate(page.path);
+                            handleNavigateWithAccess(page.path, page.name);
                             setIsSearchFocused(false);
+                            setSearchQuery('');
                           }}
                           className="w-full text-left px-3 py-2.5 rounded-xl text-xs font-bold text-gray-700 hover:bg-orange-50 hover:text-orange-600 transition-colors flex items-center justify-between group"
                         >
@@ -360,9 +534,13 @@ export default function Dashboard() {
 
             {/* Notification Button */}
             <button
-              onClick={() => navigate('/notification')}
-              className="relative p-2.5 bg-white border border-gray-200/80 rounded-full text-gray-500 hover:text-gray-800 hover:bg-gray-50 transition shadow-xs flex-shrink-0"
-              title="Notifications"
+              onClick={() => handleNavigateWithAccess('/notification', 'Notifications')}
+              className={`relative p-2.5 bg-white border border-gray-200/80 rounded-full transition shadow-xs flex-shrink-0 ${
+                isPagePermitted('/notification')
+                  ? 'text-gray-500 hover:text-gray-800 hover:bg-gray-50 cursor-pointer'
+                  : 'text-gray-300 opacity-60 cursor-not-allowed'
+              }`}
+              title={isPagePermitted('/notification') ? "Notifications" : "Access Restricted: Notifications"}
             >
               <Bell size={18} />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
@@ -370,10 +548,18 @@ export default function Dashboard() {
           </div>
         </header>
 
-        {/* 2. STATS GRID (All 4 Cards Always Displayed) */}
+        {/* 2. STATS GRID (All 4 Cards Always Displayed, Navigation Access-Checked) */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {/* Card 1: Total Courses */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] hover:shadow-md transition">
+          <div
+            onClick={() => handleNavigateWithAccess('/courses', 'Courses')}
+            className={`bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] transition group ${
+              canAccessCourses
+                ? 'cursor-pointer hover:border-orange-200 hover:shadow-md'
+                : 'cursor-not-allowed opacity-85 hover:border-slate-200'
+            }`}
+            title={canAccessCourses ? "View Courses" : "Access Restricted: You do not have permission to access Courses"}
+          >
             <div className="flex items-center gap-3.5 z-10">
               <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-orange-100 text-orange-500 flex items-center justify-center shrink-0">
                 <BookOpen size={24} />
@@ -390,23 +576,32 @@ export default function Dashboard() {
             </div>
 
             <button
-              onClick={() => {
-                if (access.courses) navigate('/courses');
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNavigateWithAccess('/courses', 'Courses');
               }}
-              disabled={!access.courses}
-              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 bg-white flex items-center justify-center shadow-xs transition z-20 ${
-                access.courses
-                  ? 'text-slate-600 hover:text-orange-500 hover:border-orange-200 cursor-pointer'
-                  : 'text-slate-300 opacity-60 cursor-not-allowed'
+              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 flex items-center justify-center shadow-xs transition z-20 ${
+                canAccessCourses
+                  ? 'bg-white text-slate-600 group-hover:text-orange-500 group-hover:border-orange-200 cursor-pointer'
+                  : 'bg-slate-50 text-slate-300 opacity-60 cursor-not-allowed'
               }`}
-              title={access.courses ? "View Courses" : "Access Restricted"}
+              title={canAccessCourses ? "View Courses" : "Access Restricted"}
             >
               <ArrowRight size={13} strokeWidth={2.2} />
             </button>
           </div>
 
           {/* Card 2: Total Interns */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] hover:shadow-md transition">
+          <div
+            onClick={() => handleNavigateWithAccess('/student-management', 'Student Management')}
+            className={`bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] transition group ${
+              canAccessInterns
+                ? 'cursor-pointer hover:border-orange-200 hover:shadow-md'
+                : 'cursor-not-allowed opacity-85 hover:border-slate-200'
+            }`}
+            title={canAccessInterns ? "View Interns" : "Access Restricted: You do not have permission to access Student Management"}
+          >
             <div className="flex items-center gap-3.5 z-10">
               <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-orange-100 text-orange-500 flex items-center justify-center shrink-0">
                 <Users size={24} />
@@ -423,23 +618,32 @@ export default function Dashboard() {
             </div>
 
             <button
-              onClick={() => {
-                if (access.interns) navigate('/student-management');
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNavigateWithAccess('/student-management', 'Student Management');
               }}
-              disabled={!access.interns}
-              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 bg-white flex items-center justify-center shadow-xs transition z-20 ${
-                access.interns
-                  ? 'text-slate-600 hover:text-orange-500 hover:border-orange-200 cursor-pointer'
-                  : 'text-slate-300 opacity-60 cursor-not-allowed'
+              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 flex items-center justify-center shadow-xs transition z-20 ${
+                canAccessInterns
+                  ? 'bg-white text-slate-600 group-hover:text-orange-500 group-hover:border-orange-200 cursor-pointer'
+                  : 'bg-slate-50 text-slate-300 opacity-60 cursor-not-allowed'
               }`}
-              title={access.interns ? "View Interns" : "Access Restricted"}
+              title={canAccessInterns ? "View Interns" : "Access Restricted"}
             >
               <ArrowRight size={13} strokeWidth={2.2} />
             </button>
           </div>
 
           {/* Card 3: Active Batches */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] hover:shadow-md transition">
+          <div
+            onClick={() => handleNavigateWithAccess('/batches', 'Batches')}
+            className={`bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] transition group ${
+              canAccessBatches
+                ? 'cursor-pointer hover:border-orange-200 hover:shadow-md'
+                : 'cursor-not-allowed opacity-85 hover:border-slate-200'
+            }`}
+            title={canAccessBatches ? "View Batches" : "Access Restricted: You do not have permission to access Batches"}
+          >
             <div className="flex items-center gap-3.5 z-10">
               <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-orange-100 text-orange-500 flex items-center justify-center shrink-0">
                 <Layers size={24} />
@@ -456,23 +660,32 @@ export default function Dashboard() {
             </div>
 
             <button
-              onClick={() => {
-                if (access.batches) navigate('/batches');
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNavigateWithAccess('/batches', 'Batches');
               }}
-              disabled={!access.batches}
-              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 bg-white flex items-center justify-center shadow-xs transition z-20 ${
-                access.batches
-                  ? 'text-slate-600 hover:text-orange-500 hover:border-orange-200 cursor-pointer'
-                  : 'text-slate-300 opacity-60 cursor-not-allowed'
+              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 flex items-center justify-center shadow-xs transition z-20 ${
+                canAccessBatches
+                  ? 'bg-white text-slate-600 group-hover:text-orange-500 group-hover:border-orange-200 cursor-pointer'
+                  : 'bg-slate-50 text-slate-300 opacity-60 cursor-not-allowed'
               }`}
-              title={access.batches ? "View Batches" : "Access Restricted"}
+              title={canAccessBatches ? "View Batches" : "Access Restricted"}
             >
               <ArrowRight size={13} strokeWidth={2.2} />
             </button>
           </div>
 
           {/* Card 4: Total Staff */}
-          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] hover:shadow-md transition">
+          <div
+            onClick={() => handleNavigateWithAccess('/staff-management', 'Staff Management')}
+            className={`bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs relative overflow-hidden flex items-center min-h-[105px] transition group ${
+              canAccessStaff
+                ? 'cursor-pointer hover:border-orange-200 hover:shadow-md'
+                : 'cursor-not-allowed opacity-85 hover:border-slate-200'
+            }`}
+            title={canAccessStaff ? "View Staff" : "Access Restricted: You do not have permission to access Staff Management"}
+          >
             <div className="flex items-center gap-3.5 z-10">
               <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-orange-100 text-orange-500 flex items-center justify-center shrink-0">
                 <Users size={24} />
@@ -489,16 +702,17 @@ export default function Dashboard() {
             </div>
 
             <button
-              onClick={() => {
-                if (access.staff) navigate('/staff-management');
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNavigateWithAccess('/staff-management', 'Staff Management');
               }}
-              disabled={!access.staff}
-              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 bg-white flex items-center justify-center shadow-xs transition z-20 ${
-                access.staff
-                  ? 'text-slate-600 hover:text-orange-500 hover:border-orange-200 cursor-pointer'
-                  : 'text-slate-300 opacity-60 cursor-not-allowed'
+              className={`absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-100 flex items-center justify-center shadow-xs transition z-20 ${
+                canAccessStaff
+                  ? 'bg-white text-slate-600 group-hover:text-orange-500 group-hover:border-orange-200 cursor-pointer'
+                  : 'bg-slate-50 text-slate-300 opacity-60 cursor-not-allowed'
               }`}
-              title={access.staff ? "View Staff" : "Access Restricted"}
+              title={canAccessStaff ? "View Staff" : "Access Restricted"}
             >
               <ArrowRight size={13} strokeWidth={2.2} />
             </button>
@@ -534,8 +748,13 @@ export default function Dashboard() {
 
                 {/* See All Button */}
                 <button
-                  onClick={() => navigate('/courses')}
-                  className="border border-orange-200/80 rounded-full px-3.5 py-1.5 text-xs font-semibold text-orange-600 hover:bg-orange-50 transition flex items-center gap-1 shadow-2xs"
+                  onClick={() => handleNavigateWithAccess('/courses', 'Courses')}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition flex items-center gap-1 shadow-2xs ${
+                    canAccessCourses
+                      ? 'border border-orange-200/80 text-orange-600 hover:bg-orange-50 cursor-pointer'
+                      : 'border border-gray-200 bg-gray-50 text-gray-400 opacity-70 cursor-not-allowed'
+                  }`}
+                  title={canAccessCourses ? "View all courses" : "Access Restricted: Course Management is not permitted for your role"}
                 >
                   See all <ChevronRight size={14} />
                 </button>
@@ -706,8 +925,13 @@ export default function Dashboard() {
                 </div>
 
                 <button
-                  onClick={() => navigate('/task-management')}
-                  className="mt-5 bg-white text-orange-600 font-bold px-4 py-2 rounded-xl text-xs hover:bg-orange-50 transition shadow-xs inline-flex items-center gap-1.5"
+                  onClick={() => handleNavigateWithAccess('/task-management', 'Task Management')}
+                  className={`mt-5 font-bold px-4 py-2 rounded-xl text-xs transition shadow-xs inline-flex items-center gap-1.5 ${
+                    isPagePermitted('/task-management')
+                      ? 'bg-white text-orange-600 hover:bg-orange-50 cursor-pointer'
+                      : 'bg-white/70 text-orange-400 opacity-80 cursor-not-allowed'
+                  }`}
+                  title={isPagePermitted('/task-management') ? "Prepare Now" : "Access Restricted: Task Management"}
                 >
                   Prepare Now <ArrowRight size={13} />
                 </button>
@@ -835,6 +1059,23 @@ export default function Dashboard() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Access Denied Toast Notification */}
+      {accessDeniedToast && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-700/80 transition-all duration-300">
+          <div className="w-7 h-7 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+            <ShieldAlert size={16} />
+          </div>
+          <span className="text-sm font-semibold tracking-tight">{accessDeniedToast}</span>
+          <button
+            type="button"
+            onClick={() => setAccessDeniedToast(null)}
+            className="ml-2 text-slate-400 hover:text-white transition p-1"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 

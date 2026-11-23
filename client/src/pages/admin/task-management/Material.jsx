@@ -80,6 +80,7 @@ const Material = () => {
   const [showViewModal, setShowViewModal] = useState(false);
   const [viewingMaterial, setViewingMaterial] = useState(null);
 
+  const [pageSize, setPageSize] = useState(5);
   // Pagination state
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -125,11 +126,18 @@ const Material = () => {
   };
 
   // Pagination handlers
+  const handleLimitChange = (newLimit) => {
+    if (newLimit === pageSize) return;
+    setPageSize(newLimit);
+    setPagination(prev => ({ ...prev, limit: newLimit, currentPage: 1 }));
+    loadMaterials(1, searchTerm, filters.audience, filters.mentor, filters.branch, newLimit);
+  };
+
   const handlePageChange = (newPage) => {
     if (newPage >= 1 && newPage <= pagination.totalPages) {
       setPagination(prev => ({ ...prev, currentPage: newPage }));
       lastFetchedParams.current.page = newPage;
-      loadMaterials(newPage, searchTerm, filters.audience, filters.mentor, filters.branch);
+      loadMaterials(newPage, searchTerm, filters.audience, filters.mentor, filters.branch, pageSize);
     }
   };
 
@@ -331,21 +339,22 @@ const Material = () => {
         mentor: filters.mentor,
         branch: filters.branch
       };
-      loadMaterials(1, searchTerm, filters.audience, filters.mentor, filters.branch);
+      loadMaterials(1, searchTerm, filters.audience, filters.mentor, filters.branch, pageSize);
     }, 500); // 500ms debounce
 
     return () => clearTimeout(timeoutId);
   }, [searchTerm, filters]);
 
   // Load materials
-  const loadMaterials = async (page = 1, search = '', audience = '', mentor = '', branch = '') => {
+  const loadMaterials = async (page = 1, search = '', audience = '', mentor = '', branch = '', limit = pageSize) => {
     try {
       setLoading(true);
 
+      const currentLimit = limit || pageSize || 5;
       // Build query parameters
       const queryParams = new URLSearchParams({
         page: page.toString(),
-        limit: pagination.limit.toString()
+        limit: currentLimit.toString()
       });
 
       if (search) queryParams.append('search', search);
@@ -1855,7 +1864,7 @@ const Material = () => {
             )}
 
             {/* Pagination Controls */}
-            {pagination.totalPages > 1 && (
+            {(pagination.totalCount > 0 || pagination.totalPages > 1) && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-white border-t border-gray-200">
                 <div className="flex items-center text-xs sm:text-sm text-gray-700 text-center sm:text-left">
                   <span>
@@ -1864,14 +1873,35 @@ const Material = () => {
                 </div>
 
                 <div className="flex items-center space-x-2">
+                  {/* Limit Selector (5, 10, 15) */}
+                  <div className="flex items-center space-x-1 mr-2">
+                    {[5, 10, 15].map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => handleLimitChange(size)}
+                        disabled={loading}
+                        className={`px-3 py-1.5 sm:py-2 text-sm font-medium rounded-md border transition-colors duration-200 ${
+                          pageSize === size
+                            ? 'text-white bg-orange-500 border-orange-500 shadow-sm font-semibold'
+                            : 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                        } ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                        title={`Show ${size} per page`}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
+
                   {/* Previous Button */}
                   <button
                     onClick={() => handlePageChange(pagination.currentPage - 1)}
                     disabled={!pagination.hasPrevPage || loading}
-                    className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${pagination.hasPrevPage && !loading
-                      ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
-                      : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
-                      }`}
+                    className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
+                      pagination.hasPrevPage && !loading
+                        ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                        : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
+                    }`}
                   >
                     <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
@@ -1890,10 +1920,11 @@ const Material = () => {
                   <button
                     onClick={() => handlePageChange(pagination.currentPage + 1)}
                     disabled={!pagination.hasNextPage || loading}
-                    className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${pagination.hasNextPage && !loading
-                      ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
-                      : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
-                      }`}
+                    className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
+                      pagination.hasNextPage && !loading
+                        ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                        : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
+                    }`}
                   >
                     {loading ? 'Loading...' : 'Next'}
                     <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">

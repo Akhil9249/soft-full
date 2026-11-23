@@ -7,12 +7,12 @@ const AdminLayout = ({ children }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="flex bg-gray-100 font-sans antialiased h-screen overflow-hidden">
+    <div className="flex bg-gray-100 font-sans antialiased h-screen w-full overflow-hidden overflow-x-hidden">
       {/* Sidebar */}
       <Sidebar isMobileMenuOpen={isMobileMenuOpen} setIsMobileMenuOpen={setIsMobileMenuOpen} />
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden">
+      <main className="flex-1 min-w-0 flex flex-col h-screen overflow-hidden overflow-x-hidden">
         {/* Mobile Menu Button */}
         <div className="lg:hidden bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between z-30">
           <button
@@ -26,7 +26,7 @@ const AdminLayout = ({ children }) => {
           <div className="w-10"></div> {/* Spacer for centering */}
         </div>
         
-        <div className="flex-1 overflow-y-auto px-3">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-2">
           {children}
         </div>
       </main>

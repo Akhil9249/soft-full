@@ -38,7 +38,7 @@ const Sidebar = ({ isMobileMenuOpen, setIsMobileMenuOpen }) => {
   const location = useLocation();
   const { auth, setAuth } = useAuth();
   const dispatch = useAppDispatch();
-  const { getUserProfile } = AdminService();
+  const { getUserProfile, getRolePermissions } = AdminService();
 
   const [permissions, setPermissions] = useState(() => {
     try {
@@ -50,31 +50,120 @@ const Sidebar = ({ isMobileMenuOpen, setIsMobileMenuOpen }) => {
   });
 
   const userRole = (auth?.role || localStorage.getItem("role") || "").toLowerCase().trim();
-  const isSuperAdminOrAdmin = ["super admin", "admin", "branch admin"].includes(userRole);
+  const isSuperAdmin = userRole === "super admin" || userRole === "superadmin";
 
-  // Fetch permissions if not already present and user is a staff member
+  // Fetch permissions if not already present or when user role is active
   useEffect(() => {
     const token = localStorage.getItem("accessToken");
-    if (!isSuperAdminOrAdmin && !permissions && token) {
-      getUserProfile().then((res) => {
-        const userPerms = res?.data?.user?.permissions;
-        if (userPerms) {
+    if (!token || isSuperAdmin) return;
+
+    let isMounted = true;
+    const fetchPerms = async () => {
+      try {
+        const res = await getUserProfile();
+        let userPerms = res?.data?.user?.permissions;
+        if (!userPerms && userRole && getRolePermissions) {
+          const roleRes = await getRolePermissions(userRole);
+          userPerms = roleRes?.data?.permissions || roleRes?.permissions;
+        }
+        if (userPerms && isMounted) {
           setPermissions(userPerms);
           localStorage.setItem("permissions", JSON.stringify(userPerms));
           setAuth((prev) => ({ ...prev, permissions: userPerms }));
         }
-      }).catch((err) => {
-        console.error("Error fetching user permissions in Sidebar:", err);
-      });
-    }
-  }, [isSuperAdminOrAdmin, permissions, setAuth]);
+      } catch (err) {
+        if (userRole && getRolePermissions) {
+          try {
+            const roleRes = await getRolePermissions(userRole);
+            const userPerms = roleRes?.data?.permissions || roleRes?.permissions;
+            if (userPerms && isMounted) {
+              setPermissions(userPerms);
+              localStorage.setItem("permissions", JSON.stringify(userPerms));
+              setAuth((prev) => ({ ...prev, permissions: userPerms }));
+            }
+          } catch (rErr) {
+            console.error("Error fetching permissions for role in Sidebar:", rErr);
+          }
+        }
+      }
+    };
 
-  const canAccessStaff = isSuperAdminOrAdmin || Boolean(
-    permissions?.mentorManagement?.viewMentor ||
-    permissions?.mentorManagement?.addMentor ||
-    permissions?.mentorManagement?.editMentor ||
-    permissions?.mentorManagement?.deleteMentor
-  );
+    fetchPerms();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userRole, isSuperAdmin, setAuth]);
+
+  const [permissionsVersion, setPermissionsVersion] = useState(0);
+
+  useEffect(() => {
+    const handlePermissionsUpdated = () => {
+      setPermissionsVersion((v) => v + 1);
+    };
+    window.addEventListener('permissionsUpdated', handlePermissionsUpdated);
+    window.addEventListener('storage', handlePermissionsUpdated);
+    return () => {
+      window.removeEventListener('permissionsUpdated', handlePermissionsUpdated);
+      window.removeEventListener('storage', handlePermissionsUpdated);
+    };
+  }, []);
+
+  // Helper to check permission for a specific matrix item ID or backend permission fallback
+  const checkMatrixOrPerm = (matrixId, fallbackPerm) => {
+    if (isSuperAdmin) return true;
+    try {
+      const savedMatrix = localStorage.getItem('permissions_matrix_v2');
+      if (savedMatrix && userRole) {
+        const matrix = JSON.parse(savedMatrix);
+        const roleKey = Object.keys(matrix).find(
+          (k) => k.toLowerCase() === userRole.toLowerCase()
+        );
+        if (roleKey && matrix[roleKey] && matrix[roleKey][matrixId] !== undefined) {
+          return Boolean(matrix[roleKey][matrixId]?.view);
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+    return Boolean(fallbackPerm);
+  };
+
+  // Section & Sub-section display rules based on role permissions (add permission required)
+  // Super Admin has full access across all modules
+  const canAddRole = checkMatrixOrPerm('role_management', permissions?.roleManagement?.addRole);
+  const canAddStaff = checkMatrixOrPerm('staff_management', permissions?.mentorManagement?.addMentor);
+  const canAddIntern = checkMatrixOrPerm('intern_management', permissions?.studentManagement?.addStudent);
+  const canAccessAdministration = canAddRole || canAddStaff || canAddIntern;
+
+  const canAddCategory = checkMatrixOrPerm('categories', permissions?.categoryManagement?.addCategory);
+  const canAddCourse = checkMatrixOrPerm('courses', permissions?.courseManagement?.addCourse);
+  const canAccessCourse = canAddCategory || canAddCourse;
+
+  const canAddModule = checkMatrixOrPerm('modules', permissions?.moduleManagement?.addModule);
+  const canAddTopic = checkMatrixOrPerm('topics', permissions?.topicManagement?.addTopic);
+  const canAccessSyllabus = canAddModule || canAddTopic;
+
+  const canAddTask = checkMatrixOrPerm('task_management', permissions?.taskManagement?.addTask);
+  const canAddMaterial = checkMatrixOrPerm('material', permissions?.materialManagement?.addMaterial);
+  const canAddTaskEvaluation = checkMatrixOrPerm('task_evaluation', permissions?.taskEvaluation?.addTaskEvaluation || permissions?.taskEvaluation?.viewTaskEvaluation || permissions?.taskManagement?.editTask || permissions?.taskManagement?.addTaskEvaluation);
+  const canAccessTask = canAddTask || canAddMaterial || canAddTaskEvaluation;
+
+  const canAddBatch = checkMatrixOrPerm('batches', permissions?.batchManagement?.addBatch);
+  const canAddTiming = checkMatrixOrPerm('timings', permissions?.scheduleTiming?.addTiming || permissions?.timingManagement?.addTiming);
+  const canAddWeeklySchedule = checkMatrixOrPerm('weekly_schedule', permissions?.weeklySchedule?.addSchedule);
+  const canAddMentorBatch = checkMatrixOrPerm('mentor_batches', permissions?.mentorBatches?.addMentorBatches || permissions?.mentorBatches?.viewMentorBatches || permissions?.mentorCard?.addMentorCard || permissions?.batchManagement?.addBatch);
+  const canAccessSchedule = canAddBatch || canAddTiming || canAddWeeklySchedule || canAddMentorBatch;
+
+  const canAddAttendance = checkMatrixOrPerm('student_attendance', permissions?.attendanceManagement?.addAttendance);
+  const canAddLeaveRequest = checkMatrixOrPerm('leave_request', permissions?.leaveRequestManagement?.addLeaveRequest);
+  const canAccessAttendance = canAddAttendance || canAddLeaveRequest;
+
+  const canAddStaticPage = checkMatrixOrPerm('static_pages', permissions?.staticPage?.addPage);
+  const canAddBranch = checkMatrixOrPerm('branch', permissions?.branchManagement?.addBranch);
+  const canAddNotification = checkMatrixOrPerm('notification', permissions?.notificationManagement?.addNotification);
+  const canAddSettings = checkMatrixOrPerm('settings', null) || permissions?.settingsManagement?.addSettings || permissions?.settingsManagement?.viewSettings || checkMatrixOrPerm('permissions', permissions?.roleManagement?.addRole);
+  const canAccessSettings = canAddStaticPage || canAddBranch || canAddNotification || canAddSettings;
 
   const [openSections, setOpenSections] = useState({
     administration: true,
@@ -153,7 +242,7 @@ const Sidebar = ({ isMobileMenuOpen, setIsMobileMenuOpen }) => {
       {/* Sidebar */}
       <aside className={`
         fixed lg:static
-        w-64 bg-white p-6 pb-10 md:pb-6 shadow-md flex flex-col justify-between rounded-r-xl h-screen h-[100dvh] overflow-hidden z-50
+        w-64 shrink-0 bg-white p-6 pb-10 md:pb-6 shadow-md flex flex-col justify-between rounded-r-xl h-screen h-[100dvh] overflow-hidden z-50
         transform transition-transform duration-300 ease-in-out
         ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}>
@@ -178,349 +267,409 @@ const Sidebar = ({ isMobileMenuOpen, setIsMobileMenuOpen }) => {
               Dashboard
             </Link>
 
-            <div className={`font-medium ${openSections.administration ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('administration')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                {/* <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h6z"></path></svg> */}
-                <Users className="w-5 h-5 mr-3" />
-                Administration
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.administration ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Administration Section */}
+            {canAccessAdministration && (
+              <div className={`font-medium ${openSections.administration ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('administration')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <Users className="w-5 h-5 mr-3" />
+                  Administration
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.administration ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.administration && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {/* Role Management */}
+                    {canAddRole && (
+                      <li>
+                        <Link
+                          to="/"
+                          onClick={() => handleNavItemClick('/')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : ' font-semibold hover:bg-orange-50 hover:text-orange-600'
+                            }`}
+                        >
+                          Role Management
+                        </Link>
+                      </li>
+                    )}
+
+                    {/* Staff Management */}
+                    {canAddStaff && (
+                      <li>
+                        <Link
+                          to="/staff-management"
+                          onClick={() => handleNavItemClick('/staff-management')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/staff-management'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Staff Management
+                        </Link>
+                      </li>
+                    )}
+
+                    {/* Intern Management */}
+                    {canAddIntern && (
+                      <li>
+                        <Link
+                          to="/student-management"
+                          onClick={() => handleNavItemClick('/student-management')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/student-management'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Intern Management
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.administration && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  {/* Role Management - Only for Super Admin */}
-                  {(auth?.role?.toLowerCase() === "super admin" || localStorage.getItem("role")?.toLowerCase() === "super admin") && (
-                    <li>
-                      <Link
-                        to="/"
-                        onClick={() => handleNavItemClick('/')}
-                        className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/'
-                          ? 'bg-orange-100 text-orange-600 font-semibold'
-                          : ' font-semibold hover:bg-orange-50 hover:text-orange-600'
-                          }`}
-                      >
-                        Role Management
-                      </Link>
-                    </li>
-                  )}
+            )}
 
-                  {/* Staff Management - Accessible if staff's role is permitted */}
-                  {canAccessStaff && (
-                    <li>
-                      <Link
-                        to="/staff-management"
-                        onClick={() => handleNavItemClick('/staff-management')}
-                        className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/staff-management'
-                          ? 'bg-orange-100 text-orange-600 font-semibold'
-                          : 'hover:text-orange-500 hover:bg-orange-50'
-                          }`}
-                      >
-                        Staff Management
-                      </Link>
-                    </li>
-                  )}
-
-                  {/* Intern Management - Available for all roles */}
-                  <li>
-                    <Link
-                      to="/student-management"
-                      onClick={() => handleNavItemClick('/student-management')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/student-management'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Intern Management
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
-
-            <div className={`font-medium ${openSections.course ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('course')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                {/* <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h6z"></path></svg> */}
-                <Book className="w-5 h-5 mr-3" />
-                Course
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.course ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Course Section */}
+            {canAccessCourse && (
+              <div className={`font-medium ${openSections.course ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('course')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <Book className="w-5 h-5 mr-3" />
+                  Course
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.course ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.course && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {canAddCategory && (
+                      <li>
+                        <Link
+                          to="/category"
+                          onClick={() => handleNavItemClick('/category')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/category'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Categories
+                        </Link>
+                      </li>
+                    )}
+                    {canAddCourse && (
+                      <li>
+                        <Link
+                          to="/courses"
+                          onClick={() => handleNavItemClick('/courses')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/courses'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Courses
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.course && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  <li>
-                    <Link
-                      to="/category"
-                      onClick={() => handleNavItemClick('/category')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/category'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Categories
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/courses"
-                      onClick={() => handleNavItemClick('/courses')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/courses'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Courses
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
+            )}
 
-            <div className={`font-medium ${openSections.syllabus ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('syllabus')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                {/* <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h6z"></path></svg> */}
-                <FileText className="w-5 h-5 mr-3" />
-
-                Syllabus
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.syllabus ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Syllabus Section */}
+            {canAccessSyllabus && (
+              <div className={`font-medium ${openSections.syllabus ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('syllabus')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <FileText className="w-5 h-5 mr-3" />
+                  Syllabus
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.syllabus ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.syllabus && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {canAddModule && (
+                      <li>
+                        <Link
+                          to="/modules"
+                          onClick={() => handleNavItemClick('/modules')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/modules'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Modules
+                        </Link>
+                      </li>
+                    )}
+                    {canAddTopic && (
+                      <li>
+                        <Link
+                          to="/topics"
+                          onClick={() => handleNavItemClick('/topics')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/topics'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Topics
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.syllabus && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  <li>
-                    <Link
-                      to="/modules"
-                      onClick={() => handleNavItemClick('/modules')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/modules'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Modules
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/topics"
-                      onClick={() => handleNavItemClick('/topics')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/topics'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Topics
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
+            )}
 
-            <div className={`font-medium ${openSections.task ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('task')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                <SquarePen className="w-5 h-5 mr-3" />
-                Task & Materials
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.task ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Task & Materials Section */}
+            {canAccessTask && (
+              <div className={`font-medium ${openSections.task ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('task')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <SquarePen className="w-5 h-5 mr-3" />
+                  Task & Materials
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.task ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.task && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {canAddTask && (
+                      <li>
+                        <Link
+                          to="/task-management"
+                          onClick={() => handleNavItemClick('/task-management')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/task-management'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Task
+                        </Link>
+                      </li>
+                    )}
+                    {canAddMaterial && (
+                      <li>
+                        <Link
+                          to="/material"
+                          onClick={() => handleNavItemClick('/material')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/material'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Material
+                        </Link>
+                      </li>
+                    )}
+                    {canAddTaskEvaluation && (
+                      <li>
+                        <Link
+                          to="/task-evaluation"
+                          onClick={() => handleNavItemClick('/task-evaluation')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/task-evaluation'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Task Evaluation
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.task && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  <li>
-                    <Link
-                      to="/task-management"
-                      onClick={() => handleNavItemClick('/task-management')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/task-management'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Task
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/material"
-                      onClick={() => handleNavItemClick('/material')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/material'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Material
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/task-evaluation"
-                      onClick={() => handleNavItemClick('/task-evaluation')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/task-evaluation'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Task Evaluation
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
+            )}
 
-            <div className={`font-medium ${openSections.schedule ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('schedule')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                {/* <Icon path="M12 6V4m0 2a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h6z" className="w-5 h-5 mr-3" /> */}
-                <Calendar className="w-5 h-5 mr-3" />
-
-                Schedule
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.schedule ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Schedule Section */}
+            {canAccessSchedule && (
+              <div className={`font-medium ${openSections.schedule ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('schedule')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <Calendar className="w-5 h-5 mr-3" />
+                  Schedule
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.schedule ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.schedule && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {canAddBatch && (
+                      <li>
+                        <Link
+                          to="/batches"
+                          onClick={() => handleNavItemClick('/batches')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/batches'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Batches
+                        </Link>
+                      </li>
+                    )}
+                    {canAddTiming && (
+                      <li>
+                        <Link
+                          to="/timings"
+                          onClick={() => handleNavItemClick('/timings')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/timings'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Timings
+                        </Link>
+                      </li>
+                    )}
+                    {canAddWeeklySchedule && (
+                      <li>
+                        <Link
+                          to="/weekly-schedule"
+                          onClick={() => handleNavItemClick('/weekly-schedule')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/weekly-schedule'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Weekly Schedule
+                        </Link>
+                      </li>
+                    )}
+                    {canAddMentorBatch && (
+                      <li>
+                        <Link
+                          to="/mentor-batches"
+                          onClick={() => handleNavItemClick('/mentor-batches')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/mentor-batches'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Mentor Batches
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.schedule && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  <li>
-                    <Link
-                      to="/batches"
-                      onClick={() => handleNavItemClick('/batches')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/batches'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Batches
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/timings"
-                      onClick={() => handleNavItemClick('/timings')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/timings'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Timings
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/weekly-schedule"
-                      onClick={() => handleNavItemClick('/weekly-schedule')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/weekly-schedule'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Weekly Schedule
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/mentor-batches"
-                      onClick={() => handleNavItemClick('/mentor-batches')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/mentor-batches'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Mentor Batches
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
+            )}
 
-            <div className={`font-medium ${openSections.attendance ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('attendance')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                <Calendar className="w-5 h-5 mr-3" />
-                Attendance
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.attendance ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Attendance Section */}
+            {canAccessAttendance && (
+              <div className={`font-medium ${openSections.attendance ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('attendance')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <Calendar className="w-5 h-5 mr-3" />
+                  Attendance
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.attendance ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.attendance && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {canAddAttendance && (
+                      <li>
+                        <Link
+                          to="/student-attendance"
+                          onClick={() => handleNavItemClick('/student-attendance')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/student-attendance'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Student Attendance
+                        </Link>
+                      </li>
+                    )}
+                    {canAddLeaveRequest && (
+                      <li>
+                        <Link
+                          to="/leave-request"
+                          onClick={() => handleNavItemClick('/leave-request')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/leave-request'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Leave Request
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.attendance && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  <li>
-                    <Link
-                      to="/student-attendance"
-                      onClick={() => handleNavItemClick('/student-attendance')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/student-attendance'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Student Attendance
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/leave-request"
-                      onClick={() => handleNavItemClick('/leave-request')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/leave-request'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Leave Request
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
+            )}
 
-            <div className={`font-medium ${openSections.settings ? 'text-orange-500' : 'text-gray-600'}`}>
-              <div onClick={() => toggleSection('settings')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-                {/* <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h6z"></path></svg> */}
-                <Settings className="w-5 h-5 mr-3" />
-
-                Settings
-                <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.settings ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
-                </svg>
+            {/* Settings Section */}
+            {canAccessSettings && (
+              <div className={`font-medium ${openSections.settings ? 'text-orange-500' : 'text-gray-600'}`}>
+                <div onClick={() => toggleSection('settings')} className="flex items-center cursor-pointer p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                  <Settings className="w-5 h-5 mr-3" />
+                  Settings
+                  <svg className={`ml-auto w-4 h-4 transform transition-transform duration-200 ${openSections.settings ? 'rotate-180' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd"></path>
+                  </svg>
+                </div>
+                {openSections.settings && (
+                  <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
+                    {canAddStaticPage && (
+                      <li>
+                        <Link
+                          to="/static-pages"
+                          onClick={() => handleNavItemClick('/static-pages')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/static-pages'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Static Page
+                        </Link>
+                      </li>
+                    )}
+                    {canAddBranch && (
+                      <li>
+                        <Link
+                          to="/branch"
+                          onClick={() => handleNavItemClick('/branch')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/branch'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Branch
+                        </Link>
+                      </li>
+                    )}
+                    {canAddNotification && (
+                      <li>
+                        <Link
+                          to="/notification"
+                          onClick={() => handleNavItemClick('/notification')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/notification'
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Notification
+                        </Link>
+                      </li>
+                    )}
+                    {canAddSettings && (
+                      <li>
+                        <Link
+                          to="/settings"
+                          onClick={() => handleNavItemClick('/settings')}
+                          className={`block py-1 px-2 rounded-md transition-colors duration-200 ${['/settings', '/detailssettings', '/details-settings', '/detaislsettings', '/detaisl-settings'].includes(activeNavItem)
+                            ? 'bg-orange-100 text-orange-600 font-semibold'
+                            : 'hover:text-orange-500 hover:bg-orange-50'
+                            }`}
+                        >
+                          Settings
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                )}
               </div>
-              {openSections.settings && (
-                <ul className="pl-8 mt-2 space-y-2 text-sm text-gray-500">
-                  <li>
-                    <Link
-                      to="/static-pages"
-                      onClick={() => handleNavItemClick('/static-pages')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/static-pages'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Static Page
-                    </Link>
-                  </li>
-
-                  <li>
-                    <Link
-                      to="/branch"
-                      onClick={() => handleNavItemClick('/branch')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/branch'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Branch
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to="/notification"
-                      onClick={() => handleNavItemClick('/notification')}
-                      className={`block py-1 px-2 rounded-md transition-colors duration-200 ${activeNavItem === '/notification'
-                        ? 'bg-orange-100 text-orange-600 font-semibold'
-                        : 'hover:text-orange-500 hover:bg-orange-50'
-                        }`}
-                    >
-                      Notification
-                    </Link>
-                  </li>
-                </ul>
-              )}
-            </div>
+            )}
 
           </nav>
         </div>

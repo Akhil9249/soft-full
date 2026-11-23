@@ -30,6 +30,7 @@ export const RoleManagement = () => {
   });
   const [errors, setErrors] = useState({});
   
+  const [pageSize, setPageSize] = useState(5);
   // Pagination state
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -165,6 +166,16 @@ export const RoleManagement = () => {
       ]
     },
     {
+      key: 'taskEvaluation',
+      title: 'Task Evaluation',
+      permissions: [
+        { key: 'addTaskEvaluation', label: 'Add Task Evaluation' },
+        { key: 'viewTaskEvaluation', label: 'View Task Evaluation' },
+        { key: 'editTaskEvaluation', label: 'Edit Task Evaluation' },
+        { key: 'deleteTaskEvaluation', label: 'Delete Task Evaluation' }
+      ]
+    },
+    {
       key: 'weeklySchedule',
       title: 'Weekly Schedule',
       permissions: [
@@ -212,6 +223,16 @@ export const RoleManagement = () => {
         { key: 'viewBatch', label: 'View Batch' },
         { key: 'editBatch', label: 'Edit Batch' },
         { key: 'deleteBatch', label: 'Delete Batch' }
+      ]
+    },
+    {
+      key: 'mentorBatches',
+      title: 'Mentor Batches',
+      permissions: [
+        { key: 'addMentorBatches', label: 'Add Mentor Batches' },
+        { key: 'viewMentorBatches', label: 'View Mentor Batches' },
+        { key: 'editMentorBatches', label: 'Edit Mentor Batches' },
+        { key: 'deleteMentorBatches', label: 'Delete Mentor Batches' }
       ]
     },
     {
@@ -273,18 +294,29 @@ export const RoleManagement = () => {
         { key: 'editBranch', label: 'Edit Branch' },
         { key: 'deleteBranch', label: 'Delete Branch' }
       ]
+    },
+    {
+      key: 'settingsManagement',
+      title: 'Settings Management',
+      permissions: [
+        { key: 'addSettings', label: 'Add Settings' },
+        { key: 'viewSettings', label: 'View Settings' },
+        { key: 'editSettings', label: 'Edit Settings' },
+        { key: 'deleteSettings', label: 'Delete Settings' }
+      ]
     }
   ];
 
   // API functions
-  const fetchRoles = async (page = 1, search = '', role = '') => {
+  const fetchRoles = async (page = 1, search = '', role = '', limit = pageSize) => {
     try {
       setLoading(true);
       
+      const currentLimit = limit || pageSize || 5;
       // Build query parameters
       const queryParams = new URLSearchParams({
         page: page.toString(),
-        limit: pagination.limit.toString()
+        limit: currentLimit.toString()
       });
       
       if (search) queryParams.append('search', search);
@@ -343,51 +375,9 @@ export const RoleManagement = () => {
         'Status',
         'Created Date',
         'Updated Date',
-        'Student Management - Add',
-        'Student Management - View',
-        'Student Management - Edit',
-        'Student Management - Delete',
-        'Staff Management - Add',
-        'Staff Management - View',
-        'Staff Management - Edit',
-        'Staff Management - Delete',
-        'Mentor Card - Add',
-        'Mentor Card - View',
-        'Mentor Card - Edit',
-        'Mentor Card - Delete',
-        'Course Management - Add',
-        'Course Management - View',
-        'Course Management - Edit',
-        'Course Management - Delete',
-        'Category Management - Add',
-        'Category Management - View',
-        'Category Management - Edit',
-        'Category Management - Delete',
-        'Module Management - Add',
-        'Module Management - View',
-        'Module Management - Edit',
-        'Module Management - Delete',
-        'Topic Management - Add',
-        'Topic Management - View',
-        'Topic Management - Edit',
-        'Topic Management - Delete',
-        'Task Management - Add',
-        'Task Management - View',
-        'Task Management - Edit',
-        'Task Management - Delete',
-        'Task Management - Download',
-        'Weekly Schedule - Add',
-        'Weekly Schedule - View',
-        'Weekly Schedule - Edit',
-        'Weekly Schedule - Delete',
-        'Schedule Timing - Add',
-        'Schedule Timing - View',
-        'Schedule Timing - Edit',
-        'Schedule Timing - Delete',
-        'Static Page - Add',
-        'Static Page - View',
-        'Static Page - Edit',
-        'Static Page - Delete'
+        ...permissionCategories.flatMap(category =>
+          category.permissions.map(permission => `${category.title} - ${permission.label}`)
+        )
       ];
 
       // Prepare CSV rows
@@ -410,51 +400,9 @@ export const RoleManagement = () => {
           role.isActive ? 'Active' : 'Inactive',
           formatDate(role.createdAt),
           formatDate(role.updatedAt),
-          getPermissionValue('studentManagement', 'addStudent'),
-          getPermissionValue('studentManagement', 'viewStudent'),
-          getPermissionValue('studentManagement', 'editStudent'),
-          getPermissionValue('studentManagement', 'deleteStudent'),
-          getPermissionValue('mentorManagement', 'addMentor'),
-          getPermissionValue('mentorManagement', 'viewMentor'),
-          getPermissionValue('mentorManagement', 'editMentor'),
-          getPermissionValue('mentorManagement', 'deleteMentor'),
-          getPermissionValue('mentorCard', 'addMentorCard'),
-          getPermissionValue('mentorCard', 'viewMentorCard'),
-          getPermissionValue('mentorCard', 'editMentorCard'),
-          getPermissionValue('mentorCard', 'deleteMentorCard'),
-          getPermissionValue('courseManagement', 'addCourse'),
-          getPermissionValue('courseManagement', 'viewCourse'),
-          getPermissionValue('courseManagement', 'editCourse'),
-          getPermissionValue('courseManagement', 'deleteCourse'),
-          getPermissionValue('categoryManagement', 'addCategory'),
-          getPermissionValue('categoryManagement', 'viewCategory'),
-          getPermissionValue('categoryManagement', 'editCategory'),
-          getPermissionValue('categoryManagement', 'deleteCategory'),
-          getPermissionValue('moduleManagement', 'addModule'),
-          getPermissionValue('moduleManagement', 'viewModule'),
-          getPermissionValue('moduleManagement', 'editModule'),
-          getPermissionValue('moduleManagement', 'deleteModule'),
-          getPermissionValue('topicManagement', 'addTopic'),
-          getPermissionValue('topicManagement', 'viewTopic'),
-          getPermissionValue('topicManagement', 'editTopic'),
-          getPermissionValue('topicManagement', 'deleteTopic'),
-          getPermissionValue('taskManagement', 'addTask'),
-          getPermissionValue('taskManagement', 'viewTask'),
-          getPermissionValue('taskManagement', 'editTask'),
-          getPermissionValue('taskManagement', 'deleteTask'),
-          getPermissionValue('taskManagement', 'downloadTask'),
-          getPermissionValue('weeklySchedule', 'addSchedule'),
-          getPermissionValue('weeklySchedule', 'viewSchedule'),
-          getPermissionValue('weeklySchedule', 'editSchedule'),
-          getPermissionValue('weeklySchedule', 'deleteSchedule'),
-          getPermissionValue('scheduleTiming', 'addTiming'),
-          getPermissionValue('scheduleTiming', 'viewTiming'),
-          getPermissionValue('scheduleTiming', 'editTiming'),
-          getPermissionValue('scheduleTiming', 'deleteTiming'),
-          getPermissionValue('staticPage', 'addPage'),
-          getPermissionValue('staticPage', 'viewPage'),
-          getPermissionValue('staticPage', 'editPage'),
-          getPermissionValue('staticPage', 'deletePage')
+          ...permissionCategories.flatMap(category =>
+            category.permissions.map(permission => getPermissionValue(category.key, permission.key))
+          )
         ];
       });
 
@@ -669,7 +617,7 @@ export const RoleManagement = () => {
     setFormData({
       role: role.role,
       description: role.description || '',
-      permissions: role.permissions || initializePermissions()
+      permissions: role.permissions || initializePermissions(false)
     });
     setActiveTab('newRole');
   };
@@ -681,18 +629,19 @@ export const RoleManagement = () => {
     setFormData({
       role: '',
       description: '',
-      permissions: initializePermissions()
+      permissions: initializePermissions(true)
     });
     setActiveTab('roles');
   };
 
-  // Initialize permissions structure
-  const initializePermissions = () => {
+  // Initialize permissions structure (defaults all View fields to true when selectAllView is true)
+  const initializePermissions = (selectAllView = true) => {
     const permissions = {};
     permissionCategories.forEach(category => {
       permissions[category.key] = {};
       category.permissions.forEach(permission => {
-        permissions[category.key][permission.key] = false;
+        const isViewPermission = permission.key.toLowerCase().startsWith('view') || permission.label.toLowerCase().includes('view');
+        permissions[category.key][permission.key] = Boolean(selectAllView && isViewPermission);
       });
     });
     return permissions;
@@ -712,6 +661,10 @@ export const RoleManagement = () => {
 
   // Handle permission changes
   const handlePermissionChange = (categoryKey, permissionKey, value) => {
+    // When adding a new role, roleManagement add/edit/delete cannot be checked
+    if (!editingRole && categoryKey === 'roleManagement' && ['addRole', 'editRole', 'deleteRole'].includes(permissionKey)) {
+      return;
+    }
     setFormData(prev => ({
       ...prev,
       permissions: {
@@ -729,9 +682,14 @@ export const RoleManagement = () => {
     const category = permissionCategories.find(cat => cat.key === categoryKey);
     if (category) {
       const updatedPermissions = { ...formData.permissions };
-      updatedPermissions[categoryKey] = {};
+      updatedPermissions[categoryKey] = { ...(updatedPermissions[categoryKey] || {}) };
       category.permissions.forEach(permission => {
-        updatedPermissions[categoryKey][permission.key] = value;
+        // When adding a new role, roleManagement add/edit/delete cannot be checked
+        if (!editingRole && categoryKey === 'roleManagement' && ['addRole', 'editRole', 'deleteRole'].includes(permission.key)) {
+          updatedPermissions[categoryKey][permission.key] = false;
+        } else {
+          updatedPermissions[categoryKey][permission.key] = value;
+        }
       });
       setFormData(prev => ({
         ...prev,
@@ -763,10 +721,19 @@ export const RoleManagement = () => {
       return;
     }
     try {
+      const formattedPermissions = { ...formData.permissions };
+      if (!editingRole && formattedPermissions.roleManagement) {
+        formattedPermissions.roleManagement = {
+          ...formattedPermissions.roleManagement,
+          addRole: false,
+          editRole: false,
+          deleteRole: false
+        };
+      }
       const dataToSubmit = {
         role: formData.role.trim(),
         description: formData.description.trim(),
-        permissions: formData.permissions
+        permissions: formattedPermissions
       };
       
       if (editingRole) {
@@ -781,7 +748,7 @@ export const RoleManagement = () => {
       setFormData({
         role: '',
         description: '',
-        permissions: initializePermissions()
+        permissions: initializePermissions(true)
       });
       setErrors({});
       setEditingRole(null);
@@ -797,16 +764,38 @@ export const RoleManagement = () => {
     setErrors({});
     if (tabName === 'roles') {
       cancelEdit();
+    } else if (tabName === 'newRole') {
+      if (editingRole) {
+        setEditingRole(null);
+        setFormData({
+          role: '',
+          description: '',
+          permissions: initializePermissions(true)
+        });
+      } else if (!formData.role) {
+        setFormData(prev => ({
+          ...prev,
+          permissions: initializePermissions(true)
+        }));
+      }
+      setActiveTab(tabName);
     } else {
       setActiveTab(tabName);
     }
   };
 
   // Pagination handlers
+  const handleLimitChange = (newLimit) => {
+    if (newLimit === pageSize) return;
+    setPageSize(newLimit);
+    setPagination(prev => ({ ...prev, limit: newLimit, currentPage: 1 }));
+    fetchRoles(1, searchTerm, filters.role, newLimit);
+  };
+
   const handlePageChange = (newPage) => {
     if (newPage >= 1 && newPage <= pagination.totalPages) {
       setPagination(prev => ({ ...prev, currentPage: newPage }));
-      fetchRoles(newPage, searchTerm, filters.role);
+      fetchRoles(newPage, searchTerm, filters.role, pageSize);
     }
   };
 
@@ -826,13 +815,19 @@ export const RoleManagement = () => {
     fetchRoles(pagination.currentPage, searchTerm, filters.role);
     setFormData(prev => ({
       ...prev,
-      permissions: initializePermissions()
+      permissions: initializePermissions(true)
     }));
   }, []);
 
-  // Clear errors when active tab changes
+  // Clear errors and ensure view permissions are selected when switching to newRole
   useEffect(() => {
     setErrors({});
+    if (activeTab === 'newRole' && !editingRole && !formData.role) {
+      setFormData(prev => ({
+        ...prev,
+        permissions: initializePermissions(true)
+      }));
+    }
   }, [activeTab]);
 
   // Close export dropdown when clicking outside
@@ -859,7 +854,7 @@ export const RoleManagement = () => {
     }
 
     const timeoutId = setTimeout(() => {
-      fetchRoles(1, searchTerm, filters.role);
+      fetchRoles(1, searchTerm, filters.role, pageSize);
     }, 500); // 500ms debounce
 
     return () => clearTimeout(timeoutId);
@@ -973,7 +968,9 @@ export const RoleManagement = () => {
               <tbody className="bg-white divide-y divide-gray-200">
                 {roles.map((role, index) => (
                   <tr key={role._id}>
-                    <td className="px-4 lg:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{index + 1}</td>
+                    <td className="px-4 lg:px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {((pagination.currentPage - 1) * (pagination.limit || pageSize || 5)) + index + 1}
+                    </td>
                     <td className="px-4 lg:px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{role.role}</td>
                     <td className="px-4 lg:px-6 py-4 whitespace-nowrap text-sm text-gray-500">{role.description || 'No description'}</td>
                     <td className="px-4 lg:px-6 py-4 whitespace-nowrap">
@@ -1066,7 +1063,7 @@ export const RoleManagement = () => {
       )}
 
       {/* Pagination Controls */}
-      {pagination.totalPages > 1 && (
+      {(pagination.totalCount > 0 || pagination.totalPages > 1) && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-white border-t border-gray-200">
           <div className="flex items-center text-xs sm:text-sm text-gray-700 text-center sm:text-left">
             <span>
@@ -1075,11 +1072,31 @@ export const RoleManagement = () => {
           </div>
           
           <div className="flex items-center space-x-2">
+            {/* Limit Selector (5, 10, 15) */}
+            <div className="flex items-center space-x-1 mr-2">
+              {[5, 10, 15].map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => handleLimitChange(size)}
+                  disabled={loading}
+                  className={`px-3 py-1.5 sm:py-2 text-sm font-medium rounded-md border transition-colors duration-200 ${
+                    pageSize === size
+                      ? 'text-white bg-orange-500 border-orange-500 shadow-sm font-semibold'
+                      : 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                  } ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                  title={`Show ${size} per page`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+
             {/* Previous Button */}
             <button
               onClick={() => handlePageChange(pagination.currentPage - 1)}
               disabled={!pagination.hasPrevPage || loading}
-              className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${
+              className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
                 pagination.hasPrevPage && !loading
                   ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                   : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
@@ -1102,7 +1119,7 @@ export const RoleManagement = () => {
             <button
               onClick={() => handlePageChange(pagination.currentPage + 1)}
               disabled={!pagination.hasNextPage || loading}
-              className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${
+              className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
                 pagination.hasNextPage && !loading
                   ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                   : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
@@ -1167,8 +1184,11 @@ export const RoleManagement = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {permissionCategories.map((category) => {
             const categoryPermissions = formData.permissions[category.key] || {};
-            const allChecked = category.permissions.every(permission => categoryPermissions[permission.key]);
-            const someChecked = category.permissions.some(permission => categoryPermissions[permission.key]);
+            const availablePermissions = (!editingRole && category.key === 'roleManagement')
+              ? category.permissions.filter(p => !['addRole', 'editRole', 'deleteRole'].includes(p.key))
+              : category.permissions;
+            const allChecked = availablePermissions.length > 0 && availablePermissions.every(permission => categoryPermissions[permission.key]);
+            const someChecked = availablePermissions.some(permission => categoryPermissions[permission.key]);
             
             return (
               <div key={category.key} className="bg-gray-50 p-4 rounded-lg shadow-sm border border-gray-200">
@@ -1187,17 +1207,34 @@ export const RoleManagement = () => {
                   </label>
                 </div>
                 <div className="space-y-2">
-                  {category.permissions.map((permission) => (
-                    <div key={permission.key} className="flex items-center">
-                      <input 
-                        type="checkbox" 
-                        className="w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500"
-                        checked={categoryPermissions[permission.key] || false}
-                        onChange={(e) => handlePermissionChange(category.key, permission.key, e.target.checked)}
-                      />
-                      <label className="ml-2 text-sm text-gray-700">{permission.label}</label>
-                    </div>
-                  ))}
+                  {category.permissions.map((permission) => {
+                    const isRestricted = !editingRole && category.key === 'roleManagement' && ['addRole', 'editRole', 'deleteRole'].includes(permission.key);
+                    return (
+                      <div key={permission.key} className="flex items-center">
+                        <input 
+                          type="checkbox" 
+                          disabled={isRestricted}
+                          title={isRestricted ? "Can only be enabled when editing an existing role" : ""}
+                          className={`w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 ${
+                            isRestricted ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                          }`}
+                          checked={isRestricted ? false : (categoryPermissions[permission.key] || false)}
+                          onChange={(e) => handlePermissionChange(category.key, permission.key, e.target.checked)}
+                        />
+                        <label 
+                          title={isRestricted ? "Can only be enabled when editing an existing role" : ""}
+                          className={`ml-2 text-sm select-none ${
+                            isRestricted ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 cursor-pointer'
+                          }`}
+                        >
+                          {permission.label}
+                          {isRestricted && (
+                            <span className="ml-1.5 text-[11px] text-amber-600 font-medium">(Edit only)</span>
+                          )}
+                        </label>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );

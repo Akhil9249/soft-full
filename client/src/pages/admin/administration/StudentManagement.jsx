@@ -41,6 +41,7 @@ export const StudentManagement = () => {
   const [formData, setFormData] = useState({});
   const [errors, setErrors] = useState({});
 
+  const [pageSize, setPageSize] = useState(5);
   // Pagination state
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -123,7 +124,7 @@ export const StudentManagement = () => {
     batch: null
   });
 
-  const fetchInterns = async (page = 1, search = '', courseStatus = '', course = '', branch = '', batch = '') => {
+  const fetchInterns = async (page = 1, search = '', courseStatus = '', course = '', branch = '', batch = '', limit = pageSize) => {
     try {
       lastFetchedRef.current = {
         page,
@@ -136,10 +137,11 @@ export const StudentManagement = () => {
       setLoading(true);
       setError('');
 
+      const currentLimit = limit || pageSize || 5;
       // Build query parameters
       const queryParams = new URLSearchParams({
         page: page.toString(),
-        limit: pagination.limit.toString()
+        limit: currentLimit.toString()
       });
 
       if (search) queryParams.append('search', search);
@@ -353,7 +355,7 @@ export const StudentManagement = () => {
     }
 
     const timeoutId = setTimeout(() => {
-      fetchInterns(1, searchTerm, filters.courseStatus, filters.course, filters.branch, filters.batch);
+      fetchInterns(1, searchTerm, filters.courseStatus, filters.course, filters.branch, filters.batch, pageSize);
     }, 500); // 500ms debounce
 
     return () => clearTimeout(timeoutId);
@@ -366,10 +368,17 @@ export const StudentManagement = () => {
   }, [activeTab]);
 
   // Pagination handlers
+  const handleLimitChange = (newLimit) => {
+    if (newLimit === pageSize) return;
+    setPageSize(newLimit);
+    setPagination(prev => ({ ...prev, limit: newLimit, currentPage: 1 }));
+    fetchInterns(1, searchTerm, filters.courseStatus, filters.course, filters.branch, filters.batch, newLimit);
+  };
+
   const handlePageChange = (newPage) => {
     if (newPage >= 1 && newPage <= pagination.totalPages) {
       setPagination(prev => ({ ...prev, currentPage: newPage }));
-      fetchInterns(newPage, searchTerm, filters.courseStatus, filters.course, filters.branch, filters.batch);
+      fetchInterns(newPage, searchTerm, filters.courseStatus, filters.course, filters.branch, filters.batch, pageSize);
     }
   };
 
@@ -1128,7 +1137,7 @@ export const StudentManagement = () => {
       )}
 
       {/* Pagination Controls */}
-      {pagination.totalPages > 1 && (
+      {(pagination.totalCount > 0 || pagination.totalPages > 1) && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-white border-t border-gray-200">
           <div className="flex items-center text-xs sm:text-sm text-gray-700 text-center sm:text-left">
             <span>
@@ -1137,11 +1146,31 @@ export const StudentManagement = () => {
           </div>
 
           <div className="flex items-center space-x-2">
+            {/* Limit Selector (5, 10, 15) */}
+            <div className="flex items-center space-x-1 mr-2">
+              {[5, 10, 15].map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => handleLimitChange(size)}
+                  disabled={loading}
+                  className={`px-3 py-1.5 sm:py-2 text-sm font-medium rounded-md border transition-colors duration-200 ${
+                    pageSize === size
+                      ? 'text-white bg-orange-500 border-orange-500 shadow-sm font-semibold'
+                      : 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                  } ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                  title={`Show ${size} per page`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+
             {/* Previous Button */}
             <button
               onClick={() => handlePageChange(pagination.currentPage - 1)}
               disabled={!pagination.hasPrevPage || loading}
-              className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${pagination.hasPrevPage && !loading
+              className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${pagination.hasPrevPage && !loading
                   ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                   : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
                 }`}
@@ -1163,7 +1192,7 @@ export const StudentManagement = () => {
             <button
               onClick={() => handlePageChange(pagination.currentPage + 1)}
               disabled={!pagination.hasNextPage || loading}
-              className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${pagination.hasNextPage && !loading
+              className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${pagination.hasNextPage && !loading
                   ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                   : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
                 }`}

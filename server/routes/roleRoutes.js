@@ -14,6 +14,7 @@ router.delete("/:id",checkAuth, roleController.deleteRole);
 
 // Role-specific operations
 router.get("/role/:roleName",checkAuth, roleController.getRoleByRoleName);
+router.get("/role/:roleName/permissions",checkAuth, roleController.getRolePermissions);
 router.get("/permissions/:roleName",checkAuth, roleController.getRolePermissions);
 
 module.exports = router;

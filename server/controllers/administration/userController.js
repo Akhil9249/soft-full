@@ -176,7 +176,23 @@ const getUserById = async (req, res) => {
     }
 
     const roleName = userData?.role?.role || (typeof userData?.role === 'string' ? userData.role : null);
-    const permissions = userData?.role?.permissions || null;
+    let permissions = userData?.role?.permissions || null;
+
+    // Fallback: if role permissions were not populated, fetch from Role model
+    if (!permissions && roleName && roleName.toLowerCase() !== "super admin") {
+      try {
+        const Role = require("../../models/administration/roleModel");
+        const foundRole = await Role.findOne({
+          role: { $regex: new RegExp("^" + roleName.trim() + "$", "i") },
+          isActive: { $ne: false }
+        });
+        if (foundRole) {
+          permissions = foundRole.permissions;
+        }
+      } catch (roleLookupErr) {
+        console.error("Error looking up role permissions:", roleLookupErr);
+      }
+    }
 
     const user = {
       name: userData?.name || userData?.fullName,

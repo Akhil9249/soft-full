@@ -255,8 +255,9 @@ const getStaff = async (req, res) => {
   try {
     // Pagination parameters
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 5;
-    const skip = (page - 1) * limit;
+    const isAll = req.query.all === 'true' || req.query.limit === 'all';
+    const limit = isAll ? 0 : (parseInt(req.query.limit) || 5);
+    const skip = isAll ? 0 : (page - 1) * limit;
 
     // Search parameters
     const search = req.query.search || '';
@@ -273,9 +274,16 @@ const getStaff = async (req, res) => {
       if (!loggedInUser) {
         loggedInUser = await User.findById(req.userId).populate('role');
       }
-      if (loggedInUser && loggedInUser.role) {
-        const userRoleName = (loggedInUser.role.role || '').toLowerCase().trim();
-        // Super admin has universal access to all branches
+      if (loggedInUser) {
+        let userRoleName = '';
+        if (loggedInUser.role) {
+          if (typeof loggedInUser.role === 'object' && loggedInUser.role.role) {
+            userRoleName = loggedInUser.role.role.toLowerCase().trim();
+          } else if (typeof loggedInUser.role === 'string') {
+            userRoleName = loggedInUser.role.toLowerCase().trim();
+          }
+        }
+        // Super admin has universal access to all branches and sees all staff
         if (userRoleName !== 'super admin') {
           if (loggedInUser.branch) {
             if (loggedInUser.isMultipleBranch && Array.isArray(loggedInUser.multipleBranches) && loggedInUser.multipleBranches.length > 0) {
@@ -289,8 +297,16 @@ const getStaff = async (req, res) => {
               branch = loggedInUser.branch.toString();
             }
           }
-          if (userRoleName === 'admin' || userRoleName === 'branch admin') {
-            query._id = { $ne: req.userId };
+
+          // If any staff gets in the page, it must not show the current staff's details
+          const currentStaffId = loggedInUser._id || req.userId;
+          if (currentStaffId) {
+            query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
+          }
+          const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
+          if (excludeEmails.length > 0) {
+            query.email = { $nin: excludeEmails };
+            query.officialEmail = { $nin: excludeEmails };
           }
         }
       }
@@ -360,7 +376,7 @@ const getStaff = async (req, res) => {
 
     // Get total count for pagination
     const totalCount = await Staff.countDocuments(query);
-    const totalPages = Math.ceil(totalCount / limit);
+    const totalPages = isAll ? 1 : Math.ceil(totalCount / (limit || 1));
 
     // Get paginated results
     const staff = await Staff.find(query)
@@ -380,9 +396,9 @@ const getStaff = async (req, res) => {
         currentPage: page,
         totalPages,
         totalCount,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
-        limit
+        hasNextPage: isAll ? false : page < totalPages,
+        hasPrevPage: isAll ? false : page > 1,
+        limit: isAll ? totalCount : limit
       }
     });
   } catch (error) {
@@ -401,8 +417,15 @@ const getAllStaff = async (req, res) => {
       if (!loggedInUser) {
         loggedInUser = await User.findById(req.userId).populate('role');
       }
-      if (loggedInUser && loggedInUser.role) {
-        const userRoleName = (loggedInUser.role.role || '').toLowerCase().trim();
+      if (loggedInUser) {
+        let userRoleName = '';
+        if (loggedInUser.role) {
+          if (typeof loggedInUser.role === 'object' && loggedInUser.role.role) {
+            userRoleName = loggedInUser.role.role.toLowerCase().trim();
+          } else if (typeof loggedInUser.role === 'string') {
+            userRoleName = loggedInUser.role.toLowerCase().trim();
+          }
+        }
         if (userRoleName !== 'super admin') {
           if (loggedInUser.branch) {
             if (loggedInUser.isMultipleBranch && Array.isArray(loggedInUser.multipleBranches) && loggedInUser.multipleBranches.length > 0) {
@@ -416,8 +439,16 @@ const getAllStaff = async (req, res) => {
               branch = loggedInUser.branch.toString();
             }
           }
-          if (userRoleName === 'admin' || userRoleName === 'branch admin') {
-            query._id = { $ne: req.userId };
+
+          // If any staff gets in the page, it must not show the current staff's details
+          const currentStaffId = loggedInUser._id || req.userId;
+          if (currentStaffId) {
+            query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
+          }
+          const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
+          if (excludeEmails.length > 0) {
+            query.email = { $nin: excludeEmails };
+            query.officialEmail = { $nin: excludeEmails };
           }
         }
       }
@@ -469,8 +500,15 @@ const getAllActiveStaff = async (req, res) => {
       if (!loggedInUser) {
         loggedInUser = await User.findById(req.userId).populate('role');
       }
-      if (loggedInUser && loggedInUser.role) {
-        const userRoleName = (loggedInUser.role.role || '').toLowerCase().trim();
+      if (loggedInUser) {
+        let userRoleName = '';
+        if (loggedInUser.role) {
+          if (typeof loggedInUser.role === 'object' && loggedInUser.role.role) {
+            userRoleName = loggedInUser.role.role.toLowerCase().trim();
+          } else if (typeof loggedInUser.role === 'string') {
+            userRoleName = loggedInUser.role.toLowerCase().trim();
+          }
+        }
         if (userRoleName !== 'super admin') {
           if (loggedInUser.branch) {
             if (loggedInUser.isMultipleBranch && Array.isArray(loggedInUser.multipleBranches) && loggedInUser.multipleBranches.length > 0) {
@@ -484,8 +522,16 @@ const getAllActiveStaff = async (req, res) => {
               branch = loggedInUser.branch.toString();
             }
           }
-          if (userRoleName === 'admin' || userRoleName === 'branch admin') {
-            query._id = { $ne: req.userId };
+
+          // If any staff gets in the page, it must not show the current staff's details
+          const currentStaffId = loggedInUser._id || req.userId;
+          if (currentStaffId) {
+            query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
+          }
+          const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
+          if (excludeEmails.length > 0) {
+            query.email = { $nin: excludeEmails };
+            query.officialEmail = { $nin: excludeEmails };
           }
         }
       }

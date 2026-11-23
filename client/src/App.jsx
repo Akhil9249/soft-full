@@ -26,6 +26,7 @@ import { StaticPages } from "./pages/admin/settings/StaticPages";
 import { Timings } from "./pages/admin/schedule/Timings";
 import { Notification } from "./pages/admin/settings/Notification";
 import { Branch } from "./pages/admin/settings/Branch";
+import DetaislSettings, { DetailsSettings } from "./pages/admin/settings/DetaislSettings";
 import { StudentAttendance } from "./pages/admin/attendance/studentAttendance";
 import SuperAdminProtectedRoute from "./components/protected-route/SuperAdminProtectedRoute";
 import StaffProtectedRoute from "./components/protected-route/StaffProtectedRoute";
@@ -88,6 +89,11 @@ function App() {
         <Route path="/timings" element={<Timings />} />
         <Route path="/notification" element={<Notification />} />
         <Route path="/branch" element={<Branch />} />
+        <Route path="/settings" element={<DetaislSettings />} />
+        <Route path="/details-settings" element={<DetaislSettings />} />
+        <Route path="/detailssettings" element={<DetaislSettings />} />
+        <Route path="/detaisl-settings" element={<DetaislSettings />} />
+        <Route path="/detaislsettings" element={<DetaislSettings />} />
       </Route>
 
       <Route element={<UserProtectedRoute />}>

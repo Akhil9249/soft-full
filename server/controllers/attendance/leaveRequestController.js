@@ -113,7 +113,7 @@ const getMyLeaveRequests = async (req, res) => {
     if (page && limit) {
       const skip = (page - 1) * limit;
       const totalCount = await LeaveRequest.countDocuments({ user: req.userId });
-      const totalPages = Math.ceil(totalCount / limit);
+      const totalPages = isAll ? 1 : Math.ceil(totalCount / (limit || 1));
 
       const leaveRequests = await LeaveRequest.find({ user: req.userId })
         .sort({ createdAt: -1 })
@@ -153,8 +153,9 @@ const getAllLeaveRequests = async (req, res) => {
   try {
     // Pagination parameters
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 5;
-    const skip = (page - 1) * limit;
+    const isAll = req.query.all === 'true' || req.query.limit === 'all';
+    const limit = isAll ? 0 : (parseInt(req.query.limit) || 5);
+    const skip = isAll ? 0 : (page - 1) * limit;
 
     // Search and filter parameters
     const search = req.query.search || '';
@@ -249,9 +250,9 @@ const getAllLeaveRequests = async (req, res) => {
         currentPage: page,
         totalPages,
         totalCount,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
-        limit
+        hasNextPage: isAll ? false : page < totalPages,
+        hasPrevPage: isAll ? false : page > 1,
+        limit: isAll ? totalCount : limit
       }
     });
   } catch (error) {

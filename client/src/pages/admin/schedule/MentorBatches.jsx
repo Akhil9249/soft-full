@@ -569,7 +569,7 @@ export const MentorBatches = () => {
     <div className="min-h-screen bg-gray-50/50 pb-12">
       <Navbar headData={headData} activeTab={activeTab} />
 
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1250px] mx-auto">
+      <div className="p-1 sm:p-1 lg:p-1 max-w-[1270px] mx-auto">
 
         {/* Mentor Selector Top Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm mb-6 min-w-0">

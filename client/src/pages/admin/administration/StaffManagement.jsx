@@ -27,14 +27,42 @@ export const StaffManagement = () => {
     });
 
     const userRole = (auth?.role || localStorage.getItem("role") || "").toLowerCase().trim();
+    const isSuperAdmin = userRole === "super admin" || userRole === "superadmin";
     const isSuperAdminOrAdmin = ["super admin", "admin", "branch admin"].includes(userRole);
+
+    const currentUserId = auth?.id || auth?.userId || localStorage.getItem("userId") || "";
+    const currentUserEmail = (auth?.email || localStorage.getItem("email") || "").toLowerCase().trim();
+
+    // Helper to filter out the currently logged-in staff member's record
+    const filterOutCurrentStaff = (list) => {
+        if (isSuperAdmin || !list || !Array.isArray(list)) return list || [];
+        return list.filter((staffMember) => {
+            const staffId = String(staffMember._id || staffMember.id);
+            const staffEmail = (staffMember.email || "").toLowerCase().trim();
+            const staffOfficialEmail = (staffMember.officialEmail || "").toLowerCase().trim();
+
+            if (currentUserId && staffId === String(currentUserId)) return false;
+            if (currentUserEmail && (staffEmail === currentUserEmail || staffOfficialEmail === currentUserEmail)) return false;
+            return true;
+        });
+    };
 
     useEffect(() => {
         const token = localStorage.getItem("accessToken");
-        if (!isSuperAdminOrAdmin && !permissions && token) {
+        if (token) {
             getUserProfile().then((res) => {
-                const userPerms = res?.data?.user?.permissions;
-                if (userPerms) {
+                const user = res?.data?.user;
+                if (user) {
+                    if (user._id && !localStorage.getItem("userId")) {
+                        localStorage.setItem("userId", user._id);
+                    }
+                    const email = user.officialEmail || user.email;
+                    if (email && !localStorage.getItem("email")) {
+                        localStorage.setItem("email", email);
+                    }
+                }
+                const userPerms = user?.permissions;
+                if (userPerms && !permissions) {
                     setPermissions(userPerms);
                     localStorage.setItem("permissions", JSON.stringify(userPerms));
                     if (setAuth) setAuth((prev) => ({ ...prev, permissions: userPerms }));
@@ -92,6 +120,7 @@ export const StaffManagement = () => {
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [errors, setErrors] = useState({});
 
+    const [pageSize, setPageSize] = useState(5);
     // Pagination state
     const [pagination, setPagination] = useState({
         currentPage: 1,
@@ -214,7 +243,7 @@ export const StaffManagement = () => {
     });
 
     // Fetch staff from backend
-    const fetchStaff = async (page = 1, search = '', department = '', employmentStatus = '', branch = '') => {
+    const fetchStaff = async (page = 1, search = '', department = '', employmentStatus = '', branch = '', limit = pageSize) => {
         try {
             lastFetchedRef.current = {
                 page,
@@ -226,10 +255,11 @@ export const StaffManagement = () => {
             setLoading(true);
             setError('');
 
+            const currentLimit = limit || pageSize || 5;
             // Build query parameters
             const queryParams = new URLSearchParams({
                 page: page.toString(),
-                limit: pagination.limit.toString()
+                limit: currentLimit.toString()
             });
 
             if (search) queryParams.append('search', search);
@@ -240,7 +270,9 @@ export const StaffManagement = () => {
             const res = await getStaffData(queryParams.toString());
             // Handle different response structures
             const staffData = res.data?.data || res.data || [];
-            setStaff(Array.isArray(staffData) ? staffData : []);
+            const rawList = Array.isArray(staffData) ? staffData : [];
+            const filteredStaff = filterOutCurrentStaff(rawList);
+            setStaff(filteredStaff);
 
             // Update pagination state
             if (res.pagination) {
@@ -348,10 +380,17 @@ export const StaffManagement = () => {
     };
 
     // Pagination handlers
+    const handleLimitChange = (newLimit) => {
+        if (newLimit === pageSize) return;
+        setPageSize(newLimit);
+        setPagination(prev => ({ ...prev, limit: newLimit, currentPage: 1 }));
+        fetchStaff(1, searchTerm, filters.department, filters.employmentStatus, filters.branch, newLimit);
+    };
+
     const handlePageChange = (newPage) => {
         if (newPage >= 1 && newPage <= pagination.totalPages) {
             setPagination(prev => ({ ...prev, currentPage: newPage }));
-            fetchStaff(newPage, searchTerm, filters.department, filters.employmentStatus, filters.branch);
+            fetchStaff(newPage, searchTerm, filters.department, filters.employmentStatus, filters.branch, pageSize);
         }
     };
 
@@ -454,7 +493,7 @@ export const StaffManagement = () => {
         }
 
         const timeoutId = setTimeout(() => {
-            fetchStaff(1, searchTerm, filters.department, filters.employmentStatus, filters.branch);
+            fetchStaff(1, searchTerm, filters.department, filters.employmentStatus, filters.branch, pageSize);
         }, 500); // 500ms debounce
 
         return () => clearTimeout(timeoutId);
@@ -640,7 +679,8 @@ export const StaffManagement = () => {
             });
 
             const res = await getStaffData(queryParams.toString());
-            const allStaff = res.data?.data || res.data || [];
+            const rawStaff = res.data?.data || res.data || [];
+            const allStaff = filterOutCurrentStaff(Array.isArray(rawStaff) ? rawStaff : []);
 
             if (allStaff.length === 0) {
                 showNotification('error', 'Export Failed', 'No staff found to export');
@@ -1247,7 +1287,7 @@ export const StaffManagement = () => {
             )}
 
             {/* Pagination Controls */}
-            {pagination.totalPages > 1 && (
+            {(pagination.totalCount > 0 || pagination.totalPages > 1) && (
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-white border-t border-gray-200">
                     <div className="flex items-center text-xs sm:text-sm text-gray-700 text-center sm:text-left">
                         <span>
@@ -1256,11 +1296,31 @@ export const StaffManagement = () => {
                     </div>
 
                     <div className="flex items-center space-x-2">
+                        {/* Limit Selector (5, 10, 15) */}
+                        <div className="flex items-center space-x-1 mr-2">
+                            {[5, 10, 15].map((size) => (
+                                <button
+                                    key={size}
+                                    type="button"
+                                    onClick={() => handleLimitChange(size)}
+                                    disabled={loading}
+                                    className={`px-3 py-1.5 sm:py-2 text-sm font-medium rounded-md border transition-colors duration-200 ${
+                                        pageSize === size
+                                            ? 'text-white bg-orange-500 border-orange-500 shadow-sm font-semibold'
+                                            : 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                                    } ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                    title={`Show ${size} per page`}
+                                >
+                                    {size}
+                                </button>
+                            ))}
+                        </div>
+
                         {/* Previous Button */}
                         <button
                             onClick={() => handlePageChange(pagination.currentPage - 1)}
                             disabled={!pagination.hasPrevPage || loading}
-                            className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${pagination.hasPrevPage && !loading
+                            className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${pagination.hasPrevPage && !loading
                                 ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                                 : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
                                 }`}
@@ -1282,7 +1342,7 @@ export const StaffManagement = () => {
                         <button
                             onClick={() => handlePageChange(pagination.currentPage + 1)}
                             disabled={!pagination.hasNextPage || loading}
-                            className={`px-4 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center ${pagination.hasNextPage && !loading
+                            className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${pagination.hasNextPage && !loading
                                 ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
                                 : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
                                 }`}

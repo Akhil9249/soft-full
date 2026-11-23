@@ -49,8 +49,9 @@ const getRoles = async (req, res) => {
   try {
     // Pagination parameters
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 5;
-    const skip = (page - 1) * limit;
+    const isAll = req.query.all === 'true' || req.query.limit === 'all';
+    const limit = isAll ? 0 : (parseInt(req.query.limit) || 5);
+    const skip = isAll ? 0 : (page - 1) * limit;
 
     // Search parameters
     const search = req.query.search || '';
@@ -78,7 +79,7 @@ const getRoles = async (req, res) => {
 
     // Get total count for pagination
     const totalCount = await Role.countDocuments(query);
-    const totalPages = Math.ceil(totalCount / limit);
+    const totalPages = isAll ? 1 : Math.ceil(totalCount / (limit || 1));
 
     // Get paginated results
     const roles = await Role.find(query)
@@ -95,9 +96,9 @@ const getRoles = async (req, res) => {
         currentPage: page,
         totalPages,
         totalCount,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
-        limit
+        hasNextPage: isAll ? false : page < totalPages,
+        hasPrevPage: isAll ? false : page > 1,
+        limit: isAll ? totalCount : limit
       }
     });
   } catch (error) {
@@ -230,25 +231,46 @@ const getRoleByRoleName = async (req, res) => {
   }
 };
 
-// Get role permissions (excluding Super Admin)
+// Get role permissions
 const getRolePermissions = async (req, res) => {
   try {
     const { roleName } = req.params;
+    if (!roleName) {
+      return res.status(400).json({ message: "Role identifier is required" });
+    }
+
+    const roleNameTrimmed = roleName.trim();
+    const roleNameLower = roleNameTrimmed.toLowerCase();
     
-    // Convert roleName to lowercase for comparison
-    const roleNameLower = roleName.toLowerCase();
-    
-    // Block access to Super Admin permissions
-    if (roleNameLower === "super admin") {
-      return res.status(403).json({ message: "Access denied: Super Admin permissions cannot be accessed" });
+    // Super Admin has full permissions across all modules
+    if (roleNameLower === "super admin" || roleNameLower === "superadmin") {
+      return res.status(200).json({
+        success: true,
+        message: "Super Admin has full access",
+        data: { permissions: null, isSuperAdmin: true },
+        permissions: null,
+        isSuperAdmin: true
+      });
+    }
+
+    let query = { isActive: { $ne: false } };
+    if (/^[0-9a-fA-F]{24}$/.test(roleNameTrimmed)) {
+      query._id = roleNameTrimmed;
+    } else {
+      query.role = { $regex: new RegExp("^" + roleNameTrimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "$", "i") };
     }
     
-    const role = await Role.findOne({ role: roleNameLower, isActive: true });
+    const role = await Role.findOne(query);
     if (!role) {
       return res.status(404).json({ message: "Role not found" });
     }
 
-    res.status(200).json({ message: "Permissions retrieved successfully", data: { permissions: role.permissions } });
+    res.status(200).json({
+      success: true,
+      message: "Permissions retrieved successfully",
+      data: { permissions: role.permissions },
+      permissions: role.permissions
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

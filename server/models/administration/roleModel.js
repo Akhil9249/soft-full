@@ -63,6 +63,12 @@ const roleSchema = new mongoose.Schema({
       deleteTask: { type: Boolean, default: false },
       downloadTask: { type: Boolean, default: false }
     },
+    taskEvaluation: {
+      addTaskEvaluation: { type: Boolean, default: false },
+      viewTaskEvaluation: { type: Boolean, default: false },
+      editTaskEvaluation: { type: Boolean, default: false },
+      deleteTaskEvaluation: { type: Boolean, default: false }
+    },
     materialManagement: {
       addMaterial: { type: Boolean, default: false },
       viewMaterial: { type: Boolean, default: false },
@@ -81,17 +87,17 @@ const roleSchema = new mongoose.Schema({
       editTiming: { type: Boolean, default: false },
       deleteTiming: { type: Boolean, default: false }
     },
-    //     timingManagement: {
-    //   addTiming: { type: Boolean, default: false },
-    //   viewTiming: { type: Boolean, default: false },
-    //   editTiming: { type: Boolean, default: false },
-    //   deleteTiming: { type: Boolean, default: false }
-    // },
     batchManagement: {
       addBatch: { type: Boolean, default: false },
       viewBatch: { type: Boolean, default: false },
       editBatch: { type: Boolean, default: false },
       deleteBatch: { type: Boolean, default: false }
+    },
+    mentorBatches: {
+      addMentorBatches: { type: Boolean, default: false },
+      viewMentorBatches: { type: Boolean, default: false },
+      editMentorBatches: { type: Boolean, default: false },
+      deleteMentorBatches: { type: Boolean, default: false }
     },
     staticPage: {
       addPage: { type: Boolean, default: false },
@@ -134,6 +140,12 @@ const roleSchema = new mongoose.Schema({
       viewBranch: { type: Boolean, default: false },
       editBranch: { type: Boolean, default: false },
       deleteBranch: { type: Boolean, default: false }
+    },
+    settingsManagement: {
+      addSettings: { type: Boolean, default: false },
+      viewSettings: { type: Boolean, default: false },
+      editSettings: { type: Boolean, default: false },
+      deleteSettings: { type: Boolean, default: false }
     }
 
   },
