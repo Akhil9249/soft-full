@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar } from '../../../components/admin/AdminNavBar';
 import Tabs from '../../../components/button/Tabs';
+import AdminService from '../../../services/admin-api-service/AdminService';
 import {
   Building2,
   UserCheck,
@@ -11,6 +12,7 @@ import {
   Check,
   X,
   CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 
 // Default configuration for Department and Employee Type
@@ -63,25 +65,26 @@ export default function DetaislSettings() {
   // Active section in the sidebar ('department' | 'employee_type')
   const [activeSectionId, setActiveSectionId] = useState('department');
 
-  // Department items state
-  const [departmentItems, setDepartmentItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('custom_departments');
-      return saved ? JSON.parse(saved) : SECTIONS[0].defaultItems;
-    } catch {
-      return SECTIONS[0].defaultItems;
-    }
-  });
+  const {
+    getDepartmentsData,
+    postDepartmentData,
+    putDepartmentData,
+    deleteDepartmentData,
+    getEmployeeTypesData,
+    postEmployeeTypeData,
+    putEmployeeTypeData,
+    deleteEmployeeTypeData,
+  } = AdminService();
 
-  // Employee type items state
-  const [employeeTypeItems, setEmployeeTypeItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('custom_employee_types');
-      return saved ? JSON.parse(saved) : SECTIONS[1].defaultItems;
-    } catch {
-      return SECTIONS[1].defaultItems;
-    }
-  });
+  // Department items state (backed by MongoDB database)
+  const [departmentItems, setDepartmentItems] = useState([]);
+  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+
+  // Employee type items state (backed by MongoDB database)
+  const [employeeTypeItems, setEmployeeTypeItems] = useState([]);
+  const [employeeTypesLoading, setEmployeeTypesLoading] = useState(false);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [inputValue, setInputValue] = useState('');
   const [editingId, setEditingId] = useState(null);
@@ -96,21 +99,76 @@ export default function DetaislSettings() {
     }, 2800);
   };
 
-  // Sync Department items to localStorage
+  // Fetch departments from database according to schema
+  const fetchDepartments = async () => {
+    try {
+      setDepartmentsLoading(true);
+      const res = await getDepartmentsData();
+      const list = res?.data || [];
+      if (Array.isArray(list)) {
+        setDepartmentItems(
+          list.map((d) => ({
+            id: d._id,
+            name: d.title,
+            title: d.title,
+            isActive: d.isActive,
+            createdAt: d.createdAt,
+          }))
+        );
+      }
+    } catch (err) {
+      console.error('Failed to load departments from database:', err);
+      showToast(err?.response?.data?.message || 'Failed to load departments');
+    } finally {
+      setDepartmentsLoading(false);
+    }
+  };
+
+  // Fetch employee types from database according to schema
+  const fetchEmployeeTypes = async () => {
+    try {
+      setEmployeeTypesLoading(true);
+      const res = await getEmployeeTypesData();
+      const list = res?.data || [];
+      if (Array.isArray(list)) {
+        setEmployeeTypeItems(
+          list.map((e) => ({
+            id: e._id,
+            name: e.title,
+            title: e.title,
+            isActive: e.isActive,
+            createdAt: e.createdAt,
+          }))
+        );
+      }
+    } catch (err) {
+      console.error('Failed to load employee types from database:', err);
+      showToast(err?.response?.data?.message || 'Failed to load employee types');
+    } finally {
+      setEmployeeTypesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDepartments();
+    fetchEmployeeTypes();
+  }, []);
+
+  // Sync Department items to localStorage as fallback cache
   useEffect(() => {
     try {
       localStorage.setItem('custom_departments', JSON.stringify(departmentItems));
     } catch (e) {
-      console.error('Failed to save custom departments:', e);
+      console.error('Failed to save custom departments cache:', e);
     }
   }, [departmentItems]);
 
-  // Sync Employee Type items to localStorage
+  // Sync Employee Type items to localStorage as fallback cache
   useEffect(() => {
     try {
       localStorage.setItem('custom_employee_types', JSON.stringify(employeeTypeItems));
     } catch (e) {
-      console.error('Failed to save custom employee types:', e);
+      console.error('Failed to save custom employee types cache:', e);
     }
   }, [employeeTypeItems]);
 
@@ -120,25 +178,83 @@ export default function DetaislSettings() {
   const BannerIcon = currentSection.icon;
 
   // Add Item Handler
-  const handleAddItem = (e) => {
+  const handleAddItem = async (e) => {
     e.preventDefault();
     const trimmed = inputValue.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSubmitting) return;
 
-    const newItem = {
-      id: `${activeSectionId}-${Date.now()}`,
-      name: trimmed,
-    };
-
-    setCurrentItems((prev) => [...prev, newItem]);
-    setInputValue('');
-    showToast(`Added "${trimmed}" to ${currentSection.name}`);
+    if (activeSectionId === 'department') {
+      try {
+        setIsSubmitting(true);
+        // Persist to database according to the Department schema (title)
+        const res = await postDepartmentData({ title: trimmed });
+        const created = res?.data;
+        if (created) {
+          const newItem = {
+            id: created._id,
+            name: created.title,
+            title: created.title,
+            isActive: created.isActive,
+            createdAt: created.createdAt,
+          };
+          setDepartmentItems((prev) => [...prev, newItem]);
+          setInputValue('');
+          showToast(`Added "${trimmed}" to Department`);
+        }
+      } catch (err) {
+        console.error('Failed to add department to database:', err);
+        showToast(err?.response?.data?.message || `Failed to add "${trimmed}"`);
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else if (activeSectionId === 'employee_type') {
+      try {
+        setIsSubmitting(true);
+        // Persist to database according to the EmployeeType schema (title)
+        const res = await postEmployeeTypeData({ title: trimmed });
+        const created = res?.data;
+        if (created) {
+          const newItem = {
+            id: created._id,
+            name: created.title,
+            title: created.title,
+            isActive: created.isActive,
+            createdAt: created.createdAt,
+          };
+          setEmployeeTypeItems((prev) => [...prev, newItem]);
+          setInputValue('');
+          showToast(`Added "${trimmed}" to Employee Type`);
+        }
+      } catch (err) {
+        console.error('Failed to add employee type to database:', err);
+        showToast(err?.response?.data?.message || `Failed to add "${trimmed}"`);
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
   };
 
   // Delete Item Handler
-  const handleDeleteItem = (id, name) => {
-    setCurrentItems((prev) => prev.filter((item) => item.id !== id));
-    showToast(`Removed "${name}" from ${currentSection.name}`);
+  const handleDeleteItem = async (id, name) => {
+    if (activeSectionId === 'department') {
+      try {
+        await deleteDepartmentData(id);
+        setDepartmentItems((prev) => prev.filter((item) => item.id !== id));
+        showToast(`Removed "${name}" from Department`);
+      } catch (err) {
+        console.error('Failed to delete department:', err);
+        showToast(err?.response?.data?.message || `Failed to remove "${name}"`);
+      }
+    } else if (activeSectionId === 'employee_type') {
+      try {
+        await deleteEmployeeTypeData(id);
+        setEmployeeTypeItems((prev) => prev.filter((item) => item.id !== id));
+        showToast(`Removed "${name}" from Employee Type`);
+      } catch (err) {
+        console.error('Failed to delete employee type:', err);
+        showToast(err?.response?.data?.message || `Failed to remove "${name}"`);
+      }
+    }
   };
 
   // Start Edit
@@ -148,18 +264,42 @@ export default function DetaislSettings() {
   };
 
   // Save Edit
-  const handleSaveEdit = (id) => {
+  const handleSaveEdit = async (id) => {
     const trimmed = editingText.trim();
     if (!trimmed) {
       setEditingId(null);
       return;
     }
 
-    setCurrentItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, name: trimmed } : item))
-    );
-    setEditingId(null);
-    showToast(`Updated to "${trimmed}"`);
+    if (activeSectionId === 'department') {
+      try {
+        const res = await putDepartmentData(id, { title: trimmed });
+        const updated = res?.data;
+        const newTitle = updated?.title || trimmed;
+        setDepartmentItems((prev) =>
+          prev.map((item) => (item.id === id ? { ...item, name: newTitle, title: newTitle } : item))
+        );
+        setEditingId(null);
+        showToast(`Updated to "${newTitle}"`);
+      } catch (err) {
+        console.error('Failed to update department:', err);
+        showToast(err?.response?.data?.message || `Failed to update "${trimmed}"`);
+      }
+    } else if (activeSectionId === 'employee_type') {
+      try {
+        const res = await putEmployeeTypeData(id, { title: trimmed });
+        const updated = res?.data;
+        const newTitle = updated?.title || trimmed;
+        setEmployeeTypeItems((prev) =>
+          prev.map((item) => (item.id === id ? { ...item, name: newTitle, title: newTitle } : item))
+        );
+        setEditingId(null);
+        showToast(`Updated to "${newTitle}"`);
+      } catch (err) {
+        console.error('Failed to update employee type:', err);
+        showToast(err?.response?.data?.message || `Failed to update "${trimmed}"`);
+      }
+    }
   };
 
   // Drag & Drop Handlers
@@ -288,10 +428,15 @@ export default function DetaislSettings() {
               />
               <button
                 type="submit"
-                className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#FF6B00] hover:bg-[#ea580c] text-white font-bold text-sm shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                disabled={isSubmitting}
+                className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#FF6B00] hover:bg-[#ea580c] disabled:opacity-60 text-white font-bold text-sm shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
-                <Plus className="w-4 h-4 stroke-[3]" />
-                <span>Add</span>
+                {isSubmitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Plus className="w-4 h-4 stroke-[3]" />
+                )}
+                <span>{isSubmitting ? 'Adding...' : 'Add'}</span>
               </button>
             </form>
 
@@ -302,7 +447,13 @@ export default function DetaislSettings() {
 
             {/* 4. List of Added Items */}
             <div className="space-y-2.5">
-              {currentItems.length === 0 ? (
+              {((departmentsLoading && activeSectionId === 'department') ||
+                (employeeTypesLoading && activeSectionId === 'employee_type')) ? (
+                <div className="flex items-center justify-center gap-2 py-10 border border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF6B00]" />
+                  <span>Loading {currentSection.name.toLowerCase()} items...</span>
+                </div>
+              ) : currentItems.length === 0 ? (
                 <div className="text-center py-10 border border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs">
                   No {currentSection.name.toLowerCase()} items added yet. Enter a name above to get started.
                 </div>

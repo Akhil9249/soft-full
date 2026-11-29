@@ -107,11 +107,14 @@ const createLeaveRequest = async (req, res) => {
 // @access  Private
 const getMyLeaveRequests = async (req, res) => {
   try {
-    const page = req.query.page ? parseInt(req.query.page) : null;
-    const limit = req.query.limit ? parseInt(req.query.limit) : null;
+    const hasPagination = req.query.page || req.query.limit || req.query.all;
 
-    if (page && limit) {
-      const skip = (page - 1) * limit;
+    if (hasPagination) {
+      const page = parseInt(req.query.page) || 1;
+      const isAll = req.query.all === 'true' || req.query.limit === 'all';
+      const limit = isAll ? 0 : (parseInt(req.query.limit) || 5);
+      const skip = isAll ? 0 : (page - 1) * limit;
+
       const totalCount = await LeaveRequest.countDocuments({ user: req.userId });
       const totalPages = isAll ? 1 : Math.ceil(totalCount / (limit || 1));
 
@@ -128,9 +131,9 @@ const getMyLeaveRequests = async (req, res) => {
           currentPage: page,
           totalPages,
           totalCount,
-          hasNextPage: page < totalPages,
-          hasPrevPage: page > 1,
-          limit
+          hasNextPage: isAll ? false : page < totalPages,
+          hasPrevPage: isAll ? false : page > 1,
+          limit: isAll ? totalCount : limit
         }
       });
     } else {

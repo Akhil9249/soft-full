@@ -10,6 +10,7 @@ const { checkPermission } = require("../middlewares/checkPermission");
 router.get("/my-tasks", checkAuth, taskController.getMyTasks);
 
 // Basic CRUD operations
+router.get("/mentors", checkAuth, checkPermission('taskManagement', 'viewTask'), taskController.getTaskMentors);
 router.get("/",checkAuth, checkPermission('taskManagement', 'viewTask'), taskController.getTasks);
 router.post("/",checkAuth, checkPermission('taskManagement', 'addTask'), upload.single('attachments'), taskController.createTask);
 router.get("/:id",checkAuth, checkPermission('taskManagement', 'viewTask'), taskController.getTaskById);

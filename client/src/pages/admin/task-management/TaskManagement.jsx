@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom';
 import Tabs from '../../../components/button/Tabs';
 import { Navbar } from '../../../components/admin/AdminNavBar';
@@ -59,6 +59,7 @@ export const TaskManagement = () => {
   const [viewingTask, setViewingTask] = useState(null);
   const [attachmentPreview, setAttachmentPreview] = useState(null);
   const [isModuleDropdownOpen, setIsModuleDropdownOpen] = useState(false);
+  const [isMentorDropdownOpen, setIsMentorDropdownOpen] = useState(false);
 
 
   const [pageSize, setPageSize] = useState(5);
@@ -78,6 +79,10 @@ export const TaskManagement = () => {
     branch: ''
   });
   const defaultBranchSet = useRef(false);
+  const batchesFetchedRef = useRef(false);
+  const internsFetchedRef = useRef(false);
+  const categoriesFetchedRef = useRef(false);
+  const coursesFetchedRef = useRef(false);
 
   // const axiosPrivate = useAxiosPrivate();
 
@@ -156,7 +161,7 @@ export const TaskManagement = () => {
     <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0006 0v-1m-4-4l4-4m0 0l4 4m-4-4v12"></path></svg>
   );
 
-  const { getBatchesData, getModulesData, getStaffData, getTasksData, putTasksData, postTasksData, getInternsData, getCategoriesData, getCoursesData, deleteTasksData, downloadTaskAttachment, getBranchesData } = AdminService();
+  const { getBatchesData, getModulesData, getStaffData, getTasksData, putTasksData, postTasksData, getInternsData, getCategoriesData, getCoursesData, deleteTasksData, downloadTaskAttachment, getBranchesData, getTaskMentorsData } = AdminService();
 
   // API functions to fetch data
   const fetchTasks = async (page = 1, search = '', taskType = '', status = '', audience = '', branch = '', limit = pageSize) => {
@@ -221,6 +226,7 @@ export const TaskManagement = () => {
         { _id: '1', batchName: 'Choose Batch' }
       ]);
     } finally {
+      batchesFetchedRef.current = true;
       setBatchesLoading(false);
     }
   };
@@ -253,25 +259,31 @@ export const TaskManagement = () => {
   const fetchMentors = async () => {
     try {
       setMentorsLoading(true);
-      // Fetch all staff (not paginated) to get all mentors
-      const res = await getStaffData('page=1&limit=10000');
-      console.log("staff data==", res?.data);
-      const staffData = res?.data || [];
-      if (Array.isArray(staffData)) {
-        // Filter all mentors from staff data (both Active and Inactive)
-        // Check role.role since staff model uses role reference (not typeOfEmployee)
-        const mentorsData = staffData.filter(staff => {
-          const roleName = staff.role?.role?.toLowerCase();
-          return roleName === 'mentor' || staff.typeOfEmployee === 'Mentor';
-        });
-        console.log("All mentors (Active and Inactive):", mentorsData.length, mentorsData);
+      // Fetch all mentors across all branches using dedicated endpoint
+      const res = await getTaskMentorsData('branch=all');
+      const mentorsData = res?.data || [];
+      if (Array.isArray(mentorsData)) {
+        console.log("All mentors loaded:", mentorsData.length, mentorsData);
         setMentors(mentorsData);
       } else {
         setMentors([]);
       }
     } catch (err) {
-      console.error('Failed to load mentors:', err);
-      setMentors([]);
+      console.error('Failed to load mentors from task endpoint, falling back to staff API:', err);
+      try {
+        const res = await getStaffData('page=1&limit=10000&all=true&includeSelf=true');
+        const staffData = res?.data || [];
+        if (Array.isArray(staffData)) {
+          const mentorsData = staffData.filter(staff => {
+            const roleName = staff.role?.role?.toLowerCase();
+            return roleName === 'mentor' || staff.typeOfEmployee === 'Mentor';
+          });
+          setMentors(mentorsData);
+        }
+      } catch (fallbackErr) {
+        console.error('Failed to load mentors:', fallbackErr);
+        setMentors([]);
+      }
     } finally {
       setMentorsLoading(false);
     }
@@ -291,6 +303,7 @@ export const TaskManagement = () => {
       console.error('Failed to load interns:', err);
       setInterns([]);
     } finally {
+      internsFetchedRef.current = true;
       setInternsLoading(false);
     }
   };
@@ -309,6 +322,7 @@ export const TaskManagement = () => {
       console.error('Failed to load categories:', err);
       setCategories([]);
     } finally {
+      categoriesFetchedRef.current = true;
       setCategoriesLoading(false);
     }
   };
@@ -327,6 +341,7 @@ export const TaskManagement = () => {
       console.error('Failed to load courses:', err);
       setCourses([]);
     } finally {
+      coursesFetchedRef.current = true;
       setCoursesLoading(false);
     }
   };
@@ -594,7 +609,7 @@ export const TaskManagement = () => {
     fetchBranches();
   }, []);
 
-  // Close branch and module dropdowns on click outside
+  // Close branch, module and mentor dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (isBranchDropdownOpen && !event.target.closest('.branch-dropdown-container')) {
@@ -603,60 +618,80 @@ export const TaskManagement = () => {
       if (isModuleDropdownOpen && !event.target.closest('.module-dropdown-container')) {
         setIsModuleDropdownOpen(false);
       }
+      if (isMentorDropdownOpen && !event.target.closest('.mentor-dropdown-container')) {
+        setIsMentorDropdownOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isBranchDropdownOpen, isModuleDropdownOpen]);
+  }, [isBranchDropdownOpen, isModuleDropdownOpen, isMentorDropdownOpen]);
 
   // Automatically clear selected audience items (batches, categories, interns) that do not belong to the selected branches
   useEffect(() => {
+    if (activeTab !== 'new-task') return;
+    if (isEditMode) return; // In edit mode, initial audience data is already set from the task
+
     if (selectedBranches.length > 0) {
       // Clear batches
-      setSelectedBatches(prev => prev.filter(batch => {
-        const branchId = batch.branch?._id || batch.branch;
-        return selectedBranches.some(b => b._id === branchId);
-      }));
+      setSelectedBatches(prev => {
+        const filtered = prev.filter(batch => {
+          const branchId = batch.branch?._id || batch.branch;
+          return !branchId || selectedBranches.some(b => (b._id || b).toString() === branchId.toString());
+        });
+        return filtered.length === prev.length ? prev : filtered;
+      });
 
       // Clear interns
-      setSelectedInterns(prev => prev.filter(intern => {
-        const branchId = intern.branch?._id || intern.branch;
-        return selectedBranches.some(b => b._id === branchId);
-      }));
+      setSelectedInterns(prev => {
+        const filtered = prev.filter(intern => {
+          const branchId = intern.branch?._id || intern.branch;
+          return !branchId || selectedBranches.some(b => (b._id || b).toString() === branchId.toString());
+        });
+        return filtered.length === prev.length ? prev : filtered;
+      });
 
       // Clear categories
-      setSelectedCategories(prev => prev.filter(category => {
-        const catBranches = category.branch || [];
-        if (catBranches.length === 0) return true; // Global category/No branch restriction
-        return catBranches.some(cb => {
-          const cbId = cb?._id || cb;
-          return selectedBranches.some(b => b._id === cbId);
+      setSelectedCategories(prev => {
+        const filtered = prev.filter(category => {
+          const catBranches = category.branch || [];
+          if (catBranches.length === 0) return true; // Global category/No branch restriction
+          return catBranches.some(cb => {
+            const cbId = cb?._id || cb;
+            return selectedBranches.some(b => (b._id || b).toString() === cbId.toString());
+          });
         });
-      }));
+        return filtered.length === prev.length ? prev : filtered;
+      });
 
       // Clear courses
-      setSelectedCourses(prev => prev.filter(course => {
-        const branchId = course.branch?._id || course.branch;
-        if (!branchId) return true;
-        return selectedBranches.some(b => b._id === branchId);
-      }));
+      setSelectedCourses(prev => {
+        const filtered = prev.filter(course => {
+          const branchId = course.branch?._id || course.branch;
+          if (!branchId) return true;
+          return selectedBranches.some(b => (b._id || b).toString() === branchId.toString());
+        });
+        return filtered.length === prev.length ? prev : filtered;
+      });
 
-      // Fetch filtered data based on active audience type when branches are toggled
-      if (formData.audience === 'Individual interns' || formData.audience === 'All interns') {
+      // Fetch data based on active audience type ONLY if not already loaded!
+      if ((formData.audience === 'Individual interns' || formData.audience === 'All interns') && !internsFetchedRef.current && !internsLoading) {
         fetchInterns();
-      } else if (formData.audience === 'By batches') {
+      } else if (formData.audience === 'By batches' && !batchesFetchedRef.current && !batchesLoading) {
         fetchBatches();
-      } else if (formData.audience === 'By Category') {
+      } else if (formData.audience === 'By Category' && !categoriesFetchedRef.current && !categoriesLoading) {
         fetchCategories();
+      } else if (formData.audience === 'By Courses' && !coursesFetchedRef.current && !coursesLoading) {
+        fetchCourses();
       }
     } else {
-      // If no branches are selected, clear all audience selections and reset audience form field
+      // If no branches are selected (and not in edit mode), clear all audience selections and reset audience form field
       setSelectedBatches([]);
       setSelectedCategories([]);
       setSelectedInterns([]);
       setSelectedCourses([]);
-      setFormData(prev => ({ ...prev, audience: "" }));
+      setFormData(prev => (prev.audience ? { ...prev, audience: "" } : prev));
     }
-  }, [selectedBranches, formData.audience]);
+  }, [selectedBranches, formData.audience, activeTab, isEditMode]);
 
   // Set default branch filter based on user role and details once mentors/staff list and branches are loaded
   useEffect(() => {
@@ -720,61 +755,101 @@ export const TaskManagement = () => {
     return () => clearTimeout(timeoutId);
   }, [searchTerm]);
 
-  // Handle data population when editing task and data becomes available
+  // Handle data population when editing task and data becomes available (isolated per entity)
   useEffect(() => {
-    if (isEditMode && editingTask) {
-      // Re-populate selections when data becomes available
-      if (editingTask.audience === "By batches" && editingTask.batches && editingTask.batches.length > 0 && batches.length > 0) {
-        const selectedBatchObjects = editingTask.batches.map(batch => {
+    if (!isEditMode || !editingTask) return;
+
+    if (editingTask.audience === "By batches" && editingTask.batches?.length > 0 && batches.length > 0) {
+      setSelectedBatches(prev => {
+        const hasAllNames = prev.length > 0 && prev.every(b => b && b._id && b.batchName);
+        if (hasAllNames) return prev;
+
+        return editingTask.batches.map(batch => {
           const batchId = typeof batch === 'object' ? batch._id : batch;
-          return batches.find(b => b._id === batchId) || (typeof batch === 'object' ? batch : null);
+          const found = batches.find(b => b._id === batchId);
+          if (found) return found;
+          if (typeof batch === 'object' && batch._id) return batch;
+          return { _id: batchId, batchName: 'Batch' };
         }).filter(Boolean);
-        if (selectedBatchObjects.length > 0) {
-          setSelectedBatches(selectedBatchObjects);
-        }
-      }
-
-      if (editingTask.audience === "By Category" && editingTask.categories && editingTask.categories.length > 0 && categories.length > 0) {
-        const selectedCategoryObjects = editingTask.categories.map(category => {
-          const categoryId = typeof category === 'object' ? category._id : category;
-          return categories.find(c => c._id === categoryId) || (typeof category === 'object' ? category : null);
-        }).filter(Boolean);
-        if (selectedCategoryObjects.length > 0) {
-          setSelectedCategories(selectedCategoryObjects);
-        }
-      }
-
-      if (editingTask.audience === "By Courses" && editingTask.courses && editingTask.courses.length > 0 && courses.length > 0) {
-        const selectedCourseObjects = editingTask.courses.map(course => {
-          const courseId = typeof course === 'object' ? course._id : course;
-          return courses.find(c => c._id === courseId) || (typeof course === 'object' ? course : null);
-        }).filter(Boolean);
-        if (selectedCourseObjects.length > 0) {
-          setSelectedCourses(selectedCourseObjects);
-        }
-      }
-
-      if (editingTask.audience === "Individual interns" && editingTask.individualInterns && editingTask.individualInterns.length > 0 && interns.length > 0) {
-        const selectedInternObjects = editingTask.individualInterns.map(intern => {
-          const internId = typeof intern === 'object' ? intern._id : intern;
-          return interns.find(i => i._id === internId) || (typeof intern === 'object' ? intern : null);
-        }).filter(Boolean);
-        if (selectedInternObjects.length > 0) {
-          setSelectedInterns(selectedInternObjects);
-        }
-      }
-
-      if (editingTask.branch && editingTask.branch.length > 0 && branches.length > 0) {
-        const selectedBranchObjects = editingTask.branch.map(br => {
-          const branchId = typeof br === 'object' ? br._id : br;
-          return branches.find(b => b._id === branchId) || (typeof br === 'object' ? br : null);
-        }).filter(Boolean);
-        if (selectedBranchObjects.length > 0) {
-          setSelectedBranches(selectedBranchObjects);
-        }
-      }
+      });
     }
-  }, [isEditMode, editingTask, batches, categories, courses, interns, branches]);
+  }, [isEditMode, editingTask?._id, batches]);
+
+  useEffect(() => {
+    if (!isEditMode || !editingTask) return;
+
+    if (editingTask.audience === "By Category" && editingTask.categories?.length > 0 && categories.length > 0) {
+      setSelectedCategories(prev => {
+        const hasAllNames = prev.length > 0 && prev.every(c => c && c._id && c.categoryName);
+        if (hasAllNames) return prev;
+
+        return editingTask.categories.map(category => {
+          const categoryId = typeof category === 'object' ? category._id : category;
+          const found = categories.find(c => c._id === categoryId);
+          if (found) return found;
+          if (typeof category === 'object' && category._id) return category;
+          return { _id: categoryId, categoryName: 'Category' };
+        }).filter(Boolean);
+      });
+    }
+  }, [isEditMode, editingTask?._id, categories]);
+
+  useEffect(() => {
+    if (!isEditMode || !editingTask) return;
+
+    if (editingTask.audience === "By Courses" && editingTask.courses?.length > 0 && courses.length > 0) {
+      setSelectedCourses(prev => {
+        const hasAllNames = prev.length > 0 && prev.every(c => c && c._id && c.courseName);
+        if (hasAllNames) return prev;
+
+        return editingTask.courses.map(course => {
+          const courseId = typeof course === 'object' ? course._id : course;
+          const found = courses.find(c => c._id === courseId);
+          if (found) return found;
+          if (typeof course === 'object' && course._id) return course;
+          return { _id: courseId, courseName: 'Course' };
+        }).filter(Boolean);
+      });
+    }
+  }, [isEditMode, editingTask?._id, courses]);
+
+  useEffect(() => {
+    if (!isEditMode || !editingTask) return;
+
+    if (editingTask.audience === "Individual interns" && editingTask.individualInterns?.length > 0 && interns.length > 0) {
+      setSelectedInterns(prev => {
+        const hasAllNames = prev.length > 0 && prev.every(i => i && i._id && i.fullName);
+        if (hasAllNames) return prev;
+
+        return editingTask.individualInterns.map(intern => {
+          const internId = typeof intern === 'object' ? intern._id : intern;
+          const found = interns.find(i => i._id === internId);
+          if (found) return found;
+          if (typeof intern === 'object' && intern._id) return intern;
+          return { _id: internId, fullName: 'Intern' };
+        }).filter(Boolean);
+      });
+    }
+  }, [isEditMode, editingTask?._id, interns]);
+
+  useEffect(() => {
+    if (!isEditMode || !editingTask) return;
+
+    if (editingTask.branch?.length > 0 && branches.length > 0) {
+      setSelectedBranches(prev => {
+        const hasAllNames = prev.length > 0 && prev.every(b => b && b._id && b.branchName);
+        if (hasAllNames) return prev;
+
+        return editingTask.branch.map(br => {
+          const branchId = typeof br === 'object' ? br._id : br;
+          const found = branches.find(b => b._id === branchId);
+          if (found) return found;
+          if (typeof br === 'object' && br._id) return br;
+          return { _id: branchId, branchName: 'Branch' };
+        }).filter(Boolean);
+      });
+    }
+  }, [isEditMode, editingTask?._id, branches]);
 
   // Clear messages when switching tabs
   useEffect(() => {
@@ -809,73 +884,69 @@ export const TaskManagement = () => {
     });
     setAttachmentPreview(task.attachments || null);
 
-    // Clear all selected items first
-    setSelectedBatches([]);
-    setSelectedCategories([]);
-    setSelectedInterns([]);
-    setSelectedCourses([]);
-    setSelectedBranches([]);
-
     // Set selected branches based on task data
+    let selectedBranchObjects = [];
     if (task.branch && task.branch.length > 0) {
       console.log('Task branches data:', task.branch);
-      const selectedBranchObjects = task.branch.map(br => {
+      selectedBranchObjects = task.branch.map(br => {
         const branchId = typeof br === 'object' ? br._id : br;
-        return branches.find(b => b._id === branchId) || (typeof br === 'object' ? br : null);
+        return branches.find(b => b._id === branchId) || (typeof br === 'object' ? br : { _id: branchId });
       }).filter(Boolean);
-      console.log('Selected branch objects:', selectedBranchObjects);
-      setSelectedBranches(selectedBranchObjects);
     }
+    setSelectedBranches(selectedBranchObjects);
 
     // Set selected items based on task data and audience type
+    let selectedBatchObjects = [];
     if (task.audience === "By batches" && task.batches && task.batches.length > 0) {
       console.log('Task batches data:', task.batches);
-      const selectedBatchObjects = task.batches.map(batch => {
+      selectedBatchObjects = task.batches.map(batch => {
         const batchId = typeof batch === 'object' ? batch._id : batch;
-        return batches.find(b => b._id === batchId) || (typeof batch === 'object' ? batch : null);
+        return batches.find(b => b._id === batchId) || (typeof batch === 'object' ? batch : { _id: batchId });
       }).filter(Boolean);
-      console.log('Selected batch objects:', selectedBatchObjects);
-      setSelectedBatches(selectedBatchObjects);
     }
+    setSelectedBatches(selectedBatchObjects);
 
+    let selectedCategoryObjects = [];
     if (task.audience === "By Category" && task.categories && task.categories.length > 0) {
       console.log('Task categories data:', task.categories);
-      const selectedCategoryObjects = task.categories.map(category => {
+      selectedCategoryObjects = task.categories.map(category => {
         const categoryId = typeof category === 'object' ? category._id : category;
-        return categories.find(c => c._id === categoryId) || (typeof category === 'object' ? category : null);
+        return categories.find(c => c._id === categoryId) || (typeof category === 'object' ? category : { _id: categoryId });
       }).filter(Boolean);
-      console.log('Selected category objects:', selectedCategoryObjects);
-      setSelectedCategories(selectedCategoryObjects);
     }
+    setSelectedCategories(selectedCategoryObjects);
 
+    let selectedCourseObjects = [];
     if (task.audience === "By Courses" && task.courses && task.courses.length > 0) {
       console.log('Task courses data:', task.courses);
-      const selectedCourseObjects = task.courses.map(course => {
+      selectedCourseObjects = task.courses.map(course => {
         const courseId = typeof course === 'object' ? course._id : course;
-        return courses.find(c => c._id === courseId) || (typeof course === 'object' ? course : null);
+        return courses.find(c => c._id === courseId) || (typeof course === 'object' ? course : { _id: courseId });
       }).filter(Boolean);
-      console.log('Selected course objects:', selectedCourseObjects);
-      setSelectedCourses(selectedCourseObjects);
     }
+    setSelectedCourses(selectedCourseObjects);
 
+    let selectedInternObjects = [];
     if (task.audience === "Individual interns" && task.individualInterns && task.individualInterns.length > 0) {
       console.log('Task individualInterns data:', task.individualInterns);
-      const selectedInternObjects = task.individualInterns.map(intern => {
+      selectedInternObjects = task.individualInterns.map(intern => {
         const internId = typeof intern === 'object' ? intern._id : intern;
-        return interns.find(i => i._id === internId) || (typeof intern === 'object' ? intern : null);
+        return interns.find(i => i._id === internId) || (typeof intern === 'object' ? intern : { _id: internId });
       }).filter(Boolean);
-      console.log('Selected intern objects:', selectedInternObjects);
-      setSelectedInterns(selectedInternObjects);
     }
+    setSelectedInterns(selectedInternObjects);
 
-    // Load data if needed based on audience type
-    if (task.audience === "Individual interns" && interns.length === 0) {
+    // Load data if needed based on audience type (only if not already loaded)
+    if (task.audience === "By batches" && !batchesFetchedRef.current && !batchesLoading) {
+      fetchBatches();
+    }
+    if ((task.audience === "Individual interns" || task.audience === "All interns") && !internsFetchedRef.current && !internsLoading) {
       fetchInterns();
     }
-    if (task.audience === "By Category" && categories.length === 0) {
+    if (task.audience === "By Category" && !categoriesFetchedRef.current && !categoriesLoading) {
       fetchCategories();
     }
-    if (task.audience === "By Courses" && courses.length === 0) {
+    if (task.audience === "By Courses" && !coursesFetchedRef.current && !coursesLoading) {
       fetchCourses();
     }
 
@@ -898,6 +969,8 @@ export const TaskManagement = () => {
     setCourseSearchTerm('');
     setSelectedBranches([]);
     setIsBranchDropdownOpen(false);
+    setIsModuleDropdownOpen(false);
+    setIsMentorDropdownOpen(false);
     setActiveTab('tasks-list');
     // Note: File input will be reset automatically by the key prop
   };
@@ -1100,6 +1173,53 @@ export const TaskManagement = () => {
       course.description?.toLowerCase().includes(courseSearchTerm.toLowerCase());
     return matchesSearch;
   });
+
+  // Determine current active branch IDs for filtering mentors in task form
+  const activeBranchIds = useMemo(() => {
+    if (selectedBranches && selectedBranches.length > 0) {
+      return selectedBranches.map(b => (b._id || b).toString());
+    }
+    if (filters.branch) {
+      return [filters.branch.toString()];
+    }
+    const storedBranch = localStorage.getItem("branch");
+    if (storedBranch && storedBranch !== "undefined" && storedBranch !== "null") {
+      return [storedBranch.toString()];
+    }
+    return [];
+  }, [selectedBranches, filters.branch]);
+
+  const filteredMentors = useMemo(() => {
+    if (!mentors || mentors.length === 0) return [];
+    if (activeBranchIds.length === 0) return mentors;
+
+    return mentors.filter(mentor => {
+      // Check primary branch
+      const primaryBranchId = (mentor.branch?._id || mentor.branch)?.toString();
+      if (primaryBranchId && activeBranchIds.includes(primaryBranchId)) {
+        return true;
+      }
+      // Check multipleBranches if mentor is assigned across branches
+      if (mentor.isMultipleBranch && Array.isArray(mentor.multipleBranches)) {
+        return mentor.multipleBranches.some(mb => {
+          const mbId = (mb?._id || mb)?.toString();
+          return mbId && activeBranchIds.includes(mbId);
+        });
+      }
+      return false;
+    });
+  }, [mentors, activeBranchIds]);
+
+  const displayedMentors = useMemo(() => {
+    if (!filteredMentors) return [];
+    if (formData.assignedMentor && !filteredMentors.some(m => m.fullName === formData.assignedMentor || m._id === formData.assignedMentor)) {
+      const existingMentor = (mentors || []).find(m => m.fullName === formData.assignedMentor || m._id === formData.assignedMentor);
+      if (existingMentor) {
+        return [existingMentor, ...filteredMentors];
+      }
+    }
+    return filteredMentors;
+  }, [filteredMentors, formData.assignedMentor, mentors]);
 
   // Handle form submission
   const handleInputChange = (e) => {
@@ -1873,26 +1993,57 @@ export const TaskManagement = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 sm:gap-6">
-                <div>
+                <div className="relative mentor-dropdown-container">
                   <label className="block text-sm font-medium text-gray-700">Assigned Mentor <span className="text-red-500">*</span></label>
-                  <select
-                    name="assignedMentor"
-                    value={formData.assignedMentor || ''}
-                    onChange={handleInputChange}
-                    className={`mt-1 block w-full p-2 border rounded-md shadow-sm focus:outline-none focus:ring-1 focus:ring-orange-500 focus:border-orange-500 ${errors.assignedMentor ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                  <button
+                    type="button"
+                    onClick={() => setIsMentorDropdownOpen(prev => !prev)}
+                    className={`mt-1 flex justify-between items-center w-full p-2 border rounded-md shadow-sm bg-white text-sm text-left focus:outline-none focus:ring-1 focus:ring-orange-500 focus:border-orange-500 ${errors.assignedMentor ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
                     disabled={mentorsLoading}
                   >
-                    <option value="">Choose Mentor</option>
-                    {mentorsLoading ? (
-                      <option>Loading mentors...</option>
-                    ) : (
-                      (mentors || []).map(mentor => (
-                        <option key={mentor._id} value={mentor.fullName}>
-                          {mentor.fullName} {mentor.employmentStatus ? `(${mentor.employmentStatus})` : ''}
-                        </option>
-                      ))
-                    )}
-                  </select>
+                    <span className={formData.assignedMentor ? 'text-gray-900' : 'text-gray-500'}>
+                      {formData.assignedMentor || 'Choose Mentor'}
+                    </span>
+                    <svg className={`w-4 h-4 text-gray-500 transition-transform ${isMentorDropdownOpen ? 'transform rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                  </button>
+
+                  {isMentorDropdownOpen && (
+                    <div className="absolute z-50 mt-1 w-full bg-white border border-gray-300 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                      {mentorsLoading ? (
+                        <div className="p-2 text-sm text-gray-500">Loading mentors...</div>
+                      ) : displayedMentors.length === 0 ? (
+                        <div className="p-2 text-sm text-gray-500">No mentors available for selected branch</div>
+                      ) : (
+                        displayedMentors.map(mentor => {
+                          const isSelected = formData.assignedMentor === mentor.fullName;
+                          return (
+                            <div
+                              key={mentor._id}
+                              onClick={() => {
+                                setFormData(prev => ({ ...prev, assignedMentor: mentor.fullName }));
+                                setIsMentorDropdownOpen(false);
+                                if (errors.assignedMentor) {
+                                  setErrors(prev => ({ ...prev, assignedMentor: "" }));
+                                }
+                              }}
+                              className={`p-2 hover:bg-orange-500 hover:text-white cursor-pointer text-sm transition-colors ${
+                                isSelected ? 'bg-orange-50 text-orange-700 font-semibold' : 'text-gray-700'
+                              }`}
+                            >
+                              {mentor.fullName} {mentor.employmentStatus ? `(${mentor.employmentStatus})` : ''}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                  <input
+                    type="hidden"
+                    name="assignedMentor"
+                    value={formData.assignedMentor || ''}
+                  />
                   {errors.assignedMentor && <p className="text-red-500 text-xs mt-1">{errors.assignedMentor}</p>}
                 </div>
                 <div>
@@ -2210,30 +2361,31 @@ export const TaskManagement = () => {
                           setSelectedCategories([]);
                           setSelectedInterns([]);
                           setSelectedCourses([]);
+                          if (!batchesFetchedRef.current && !batchesLoading) fetchBatches();
                         } else if (newAudience === 'By Category') {
                           setSelectedBatches([]);
                           setSelectedCategories([]);
                           setSelectedInterns([]);
                           setSelectedCourses([]);
-                          fetchCategories();
+                          if (!categoriesFetchedRef.current && !categoriesLoading) fetchCategories();
                         } else if (newAudience === 'By Courses') {
                           setSelectedBatches([]);
                           setSelectedCategories([]);
                           setSelectedInterns([]);
                           setSelectedCourses([]);
-                          fetchCourses();
+                          if (!coursesFetchedRef.current && !coursesLoading) fetchCourses();
                         } else if (newAudience === 'Individual interns') {
                           setSelectedBatches([]);
                           setSelectedCategories([]);
                           setSelectedInterns([]);
                           setSelectedCourses([]);
-                          fetchInterns();
+                          if (!internsFetchedRef.current && !internsLoading) fetchInterns();
                         } else if (newAudience === 'All interns') {
                           setSelectedBatches([]);
                           setSelectedCategories([]);
                           setSelectedInterns([]);
                           setSelectedCourses([]);
-                          fetchInterns();
+                          if (!internsFetchedRef.current && !internsLoading) fetchInterns();
                         }
                       }}
                       className={`mt-1 block w-full p-2 border rounded-md shadow-sm focus:outline-none focus:ring-1 focus:ring-orange-500 focus:border-orange-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed ${errors.audience || errors.audienceData ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}

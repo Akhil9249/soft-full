@@ -32,6 +32,8 @@ const internsAttendanceRoutes = require("./routes/internsAttendanceRoutes");
 const mentorCardRoutes = require("./routes/mentorCardRoutes");
 const monthlyCardRoutes = require("./routes/monthlyCardRoutes");
 const leaveRequestRoutes = require("./routes/leaveRequestRoutes");
+const departmentRoutes = require("./routes/departmentRoutes");
+const employeeTypeRoutes = require("./routes/employeeTypeRoutes");
 
 const errorHandle = require("./middlewares/errorHandle");
 
@@ -95,6 +97,10 @@ app.use("/api/weekly-schedules", weeklyScheduleRoutes);
 app.use("/api/pages", pageRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/branches", branchRoutes);
+app.use("/api/departments", departmentRoutes);
+app.use("/api/department", departmentRoutes);
+app.use("/api/employee-types", employeeTypeRoutes);
+app.use("/api/employee-type", employeeTypeRoutes);
 app.use("/api/days", daysRoutes);
 app.use("/api/days-combinations", daysCombinationRoutes);
 app.use("/api/tasks", taskRoutes);

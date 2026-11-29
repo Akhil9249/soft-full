@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from '../../../components/user/UserNavBar';
 import AdminService from '../../../services/admin-api-service/AdminService';
 import jsPDF from 'jspdf';
@@ -216,6 +216,38 @@ const WeeklySchedule = () => {
 
   const scheduleDetails = getGroupedAndSortedSchedule();
 
+  const leftColRef = useRef(null);
+  const [leftColHeight, setLeftColHeight] = useState(null);
+
+  useEffect(() => {
+    const updateHeight = () => {
+      if (leftColRef.current && window.innerWidth >= 1024) {
+        setLeftColHeight(leftColRef.current.offsetHeight);
+      } else {
+        setLeftColHeight(null);
+      }
+    };
+
+    updateHeight();
+
+    let resizeObserver;
+    if (typeof ResizeObserver !== 'undefined' && leftColRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        updateHeight();
+      });
+      resizeObserver.observe(leftColRef.current);
+    }
+
+    window.addEventListener('resize', updateHeight);
+
+    return () => {
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [internBatches, internDetails, scheduleDetails]);
+
   const handleExport = async () => {
     if (!internDetails) return;
     try {
@@ -286,7 +318,7 @@ const WeeklySchedule = () => {
         head: [['Time Slot', 'Day', 'Subject', 'Mentor', 'Note']],
         body: scheduleRows,
         theme: 'striped',
-        headStyles: { fillColor: [40, 167, 69], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+        headStyles: { fillColor: [247, 147, 30], textColor: 255, fontStyle: 'bold', fontSize: 9 },
         styles: { fontSize: 8, cellPadding: 3, overflow: 'linebreak' }
       });
 
@@ -339,7 +371,7 @@ const WeeklySchedule = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-4 sm:p-6 lg:p-8 font-sans text-gray-800">
+    <div className="min-h-screen bg-gray-50/50 p-4 pb-2 sm:p-6 lg:p-8 font-sans text-gray-800">
       <div className="max-w-[1250px] mx-auto space-y-6">
         <Navbar headData={headData} activeTab={activeTab} />
 
@@ -391,7 +423,7 @@ const WeeklySchedule = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
           {/* Left Column: Profile Card & My Batches (span 5) */}
-          <div className="lg:col-span-5 space-y-6">
+          <div ref={leftColRef} className="lg:col-span-5 space-y-6">
 
             {/* Profile Card */}
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
@@ -412,11 +444,11 @@ const WeeklySchedule = () => {
 
               <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
                 <div className="bg-slate-50/50 rounded-xl p-2.5 sm:p-3 text-center border border-slate-100">
-                  <div className="text-xl font-extrabold text-blue-600">{internBatches.length}</div>
+                  <div className="text-xl font-extrabold text-orange-600">{internBatches.length}</div>
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">My Batches</div>
                 </div>
                 <div className="bg-slate-50/50 rounded-xl p-2.5 sm:p-3 text-center border border-slate-100">
-                  <div className="text-xl font-extrabold text-green-600">{scheduleDetails.length}</div>
+                  <div className="text-xl font-extrabold text-amber-600">{scheduleDetails.length}</div>
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">Weekly Slots</div>
                 </div>
               </div>
@@ -425,7 +457,7 @@ const WeeklySchedule = () => {
             {/* My Batches List */}
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
               <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 border border-blue-100">
+                <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center text-orange-600 border border-orange-100">
                   <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                   </svg>
@@ -442,10 +474,10 @@ const WeeklySchedule = () => {
                   {internBatches.map((batch) => (
                     <div
                       key={batch?._id}
-                      className="group bg-white border border-slate-200/80 rounded-xl p-4 shadow-sm hover:shadow-md hover:border-blue-200/80 transition-all"
+                      className="group bg-white border border-slate-200/80 rounded-xl p-4 shadow-sm hover:shadow-md hover:border-orange-200/80 transition-all"
                     >
                       <div className="flex items-center justify-between mb-2">
-                        <h5 className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">{batch?.batchName}</h5>
+                        <h5 className="text-sm font-bold text-slate-800 group-hover:text-orange-600 transition-colors">{batch?.batchName}</h5>
                       </div>
                       <div className="flex items-center space-x-2 text-[11px] text-slate-600 font-medium">
                         <span className="truncate">{batch?.branchName || internDetails?.branch?.branchName || 'N/A'}</span>
@@ -459,10 +491,13 @@ const WeeklySchedule = () => {
           </div>
 
           {/* Right Column: Weekly Schedule Timeline (span 7) */}
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+          <div
+            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 flex flex-col min-h-0"
+            style={leftColHeight ? { height: `${leftColHeight}px` } : {}}
+          >
 
-            <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4">
-              <div className="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center text-green-600 border border-green-100">
+            <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4 flex-shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center text-orange-600 border border-orange-100">
                 <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
@@ -471,68 +506,72 @@ const WeeklySchedule = () => {
             </div>
 
             {scheduleDetails.length === 0 ? (
-              <div className="text-center py-12 text-slate-500 text-sm font-medium">
+              <div className="flex-1 flex items-center justify-center py-12 text-slate-500 text-sm font-medium">
                 No classes scheduled for you during this week.
               </div>
             ) : (
-              <div className="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-[2px] before:bg-green-50">
-                {scheduleDetails.map((dayGroup, index) => (
-                  <div key={index} className="relative pl-7 group">
+              <div
+                className="flex-1 overflow-y-auto pr-1.5 min-h-0 [scrollbar-width:thin] [scrollbar-color:#fdba74_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-orange-200 hover:[&::-webkit-scrollbar-thumb]:bg-orange-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent"
+              >
+                <div className="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-[2px] before:bg-orange-100 pb-2">
+                  {scheduleDetails.map((dayGroup, index) => (
+                    <div key={index} className="relative pl-7 group">
 
-                    {/* Timeline dot */}
-                    <div className="absolute left-[7px] top-1.5 w-3.5 h-3.5 -translate-x-1/2 rounded-full bg-green-500 border-3 border-white shadow-sm group-hover:scale-110 transition-transform" />
+                      {/* Timeline dot */}
+                      <div className="absolute left-[7px] top-1.5 w-3.5 h-3.5 -translate-x-1/2 rounded-full bg-orange-500 border-3 border-white shadow-sm group-hover:scale-110 transition-transform" />
 
-                    <div className="bg-white border border-slate-200/70 rounded-2xl p-4.5 shadow-sm hover:shadow-md hover:border-green-200/80 transition-all">
-                      <div className="flex items-center justify-between mb-4">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-green-50 text-green-700 text-xs font-bold rounded-lg border border-green-100/60 shadow-sm uppercase tracking-wider">
-                          {dayGroup?.dayName || 'N/A'}
-                        </span>
-                      </div>
+                      <div className="bg-white border border-slate-200/70 rounded-2xl p-4.5 shadow-sm hover:shadow-md hover:border-orange-200/80 transition-all">
+                        <div className="flex items-center justify-between mb-4">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-50 text-orange-700 text-xs font-bold rounded-lg border border-orange-100/60 shadow-sm uppercase tracking-wider">
+                            {dayGroup?.dayName || 'N/A'}
+                          </span>
+                        </div>
 
-                      <div className="space-y-3.5">
-                        {(dayGroup?.slots || []).map((slotDetail, slotIndex) => (
-                          <div key={slotIndex} className="bg-slate-50/50 rounded-xl p-3.5 border border-slate-100">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-blue-100/60 shadow-sm">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                {slotDetail?.timeSlot || 'N/A'}
-                              </span>
+                        <div className="space-y-3.5">
+                          {(dayGroup?.slots || []).map((slotDetail, slotIndex) => (
+                            <div key={slotIndex} className="bg-slate-50/50 rounded-xl p-3.5 border border-slate-100">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-50 text-orange-700 text-xs font-bold rounded-lg border border-orange-100/60 shadow-sm">
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                  </svg>
+                                  {slotDetail?.timeSlot || 'N/A'}
+                                </span>
+                              </div>
+
+                              {/* Subject */}
+                              {slotDetail?.subject && slotDetail.subject !== 'N/A' && (
+                                <div className="mt-2.5 flex items-center text-[11px] text-orange-700 font-semibold bg-orange-50/50 px-2.5 py-1.5 rounded-lg border border-orange-100/60 w-fit">
+                                  <svg className="w-3.5 h-3.5 mr-1.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.433 9.496 5 8 5c-4 0-8 3-8 8s4 8 8 8c.94 0 1.841-.213 2.684-.606m3.56-5.894C15.687 7.159 15.589 8 15 8s-1.5-.5-1.5-.5V5a2 2 0 00-2-2h-2c-1.5 0-2 1-2 2v2.5" />
+                                  </svg>
+                                  <span>Subject: {slotDetail.subject}</span>
+                                </div>
+                              )}
+
+                              {/* Mentor details */}
+                              {slotDetail?.mentor?.fullName && (
+                                <div className="mt-2 text-xs text-slate-600 font-medium flex items-center">
+                                  <span className="mr-1.5">👨‍🏫</span>
+                                  <span>Mentor: {slotDetail.mentor.fullName}</span>
+                                </div>
+                              )}
+
+                              {/* Note */}
+                              {slotDetail?.note && (
+                                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-700 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
+                                  <span className="text-orange-500 flex-shrink-0 mt-0.5">📝</span>
+                                  <span className="italic leading-relaxed whitespace-pre-wrap break-words">{slotDetail.note}</span>
+                                </div>
+                              )}
                             </div>
-
-                            {/* Subject */}
-                            {slotDetail?.subject && slotDetail.subject !== 'N/A' && (
-                              <div className="mt-2.5 flex items-center text-[11px] text-orange-700 font-semibold bg-orange-50/50 px-2.5 py-1.5 rounded-lg border border-orange-100/60 w-fit">
-                                <svg className="w-3.5 h-3.5 mr-1.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.433 9.496 5 8 5c-4 0-8 3-8 8s4 8 8 8c.94 0 1.841-.213 2.684-.606m3.56-5.894C15.687 7.159 15.589 8 15 8s-1.5-.5-1.5-.5V5a2 2 0 00-2-2h-2c-1.5 0-2 1-2 2v2.5" />
-                                </svg>
-                                <span>Subject: {slotDetail.subject}</span>
-                              </div>
-                            )}
-
-                            {/* Mentor details */}
-                            {slotDetail?.mentor?.fullName && (
-                              <div className="mt-2 text-xs text-slate-600 font-medium flex items-center">
-                                <span className="mr-1.5">👨‍🏫</span>
-                                <span>Mentor: {slotDetail.mentor.fullName}</span>
-                              </div>
-                            )}
-
-                            {/* Note */}
-                            {slotDetail?.note && (
-                              <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-700 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
-                                <span className="text-orange-500 flex-shrink-0 mt-0.5">📝</span>
-                                <span className="italic leading-relaxed whitespace-pre-wrap break-words">{slotDetail.note}</span>
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
-                    </div>
 
-                  </div>
-                ))}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

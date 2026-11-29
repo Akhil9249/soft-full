@@ -373,6 +373,39 @@ export const MentorBatches = () => {
   }, [selectedMentor]);
 
   const scheduleDetails = getGroupedAndSortedSchedule();
+  const batches = selectedMentor?.batches || [];
+
+  const leftColRef = useRef(null);
+  const [leftColHeight, setLeftColHeight] = useState(null);
+
+  useEffect(() => {
+    const updateHeight = () => {
+      if (leftColRef.current && window.innerWidth >= 1024) {
+        setLeftColHeight(leftColRef.current.offsetHeight);
+      } else {
+        setLeftColHeight(null);
+      }
+    };
+
+    updateHeight();
+
+    let resizeObserver;
+    if (typeof ResizeObserver !== 'undefined' && leftColRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        updateHeight();
+      });
+      resizeObserver.observe(leftColRef.current);
+    }
+
+    window.addEventListener('resize', updateHeight);
+
+    return () => {
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [selectedMentor, batches, scheduleDetails]);
 
   const todayDayName = React.useMemo(() => {
     return new Date().toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
@@ -425,11 +458,11 @@ export const MentorBatches = () => {
   const getRoleBadgeColor = (role) => {
     switch (role?.toLowerCase()) {
       case 'super admin':
-        return 'bg-red-100 text-red-800';
+        return 'bg-amber-100 text-amber-800 border border-amber-200';
       case 'admin':
-        return 'bg-blue-100 text-blue-800';
+        return 'bg-orange-100 text-orange-800 border border-orange-200';
       case 'mentor':
-        return 'bg-green-100 text-green-800';
+        return 'bg-orange-50 text-orange-600 border border-orange-200';
       default:
         return 'bg-gray-100 text-gray-800';
     }
@@ -511,7 +544,7 @@ export const MentorBatches = () => {
         head: [['Time Slot', 'Days', 'Assigned Batches', 'Subject', 'Note']],
         body: scheduleRows,
         theme: 'striped',
-        headStyles: { fillColor: [40, 167, 69], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+        headStyles: { fillColor: [249, 115, 22], textColor: 255, fontStyle: 'bold', fontSize: 9 },
         styles: { fontSize: 8, cellPadding: 3, overflow: 'linebreak' }
       });
 
@@ -528,9 +561,9 @@ export const MentorBatches = () => {
     return (
       <div className="min-h-screen">
         <Navbar headData={headData} activeTab={activeTab} />
-        <div className="p-4 sm:p-6 max-w-[1250px] mx-auto">
-          <div className="bg-white rounded-xl shadow-sm p-12">
-            <div className="flex flex-col items-center justify-center gap-4">
+        <div className="p-1 sm:p-6 max-w-[1270px] mx-auto">
+          <div className="bg-white rounded-xl shadow-sm p-1 ">
+            <div className="flex flex-col items-center justify-center gap-4 py-24">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
               <span className="text-lg text-gray-600 font-medium">Loading mentor schedule details...</span>
             </div>
@@ -544,7 +577,7 @@ export const MentorBatches = () => {
     return (
       <div className="min-h-screen">
         <Navbar headData={headData} activeTab={activeTab} />
-        <div className="p-4 sm:p-6 max-w-[1250px] mx-auto">
+        <div className="p-4 sm:p-6 max-w-[1270px] mx-auto">
           <div className="bg-white rounded-xl shadow-lg p-8 text-center max-w-md mx-auto">
             <svg className="w-16 h-16 text-red-500 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
@@ -563,10 +596,8 @@ export const MentorBatches = () => {
     );
   }
 
-  const batches = selectedMentor?.batches || [];
-
   return (
-    <div className="min-h-screen bg-gray-50/50 pb-12">
+    <div className="bg-gray-50/50 pb-2">
       <Navbar headData={headData} activeTab={activeTab} />
 
       <div className="p-1 sm:p-1 lg:p-1 max-w-[1270px] mx-auto">
@@ -702,7 +733,7 @@ export const MentorBatches = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
             {/* Left Column: Profile Card & Assigned Batches (span 5) */}
-            <div className="lg:col-span-5 space-y-6">
+            <div ref={leftColRef} className="lg:col-span-5 space-y-6">
 
               {/* Profile Card */}
               <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
@@ -729,17 +760,17 @@ export const MentorBatches = () => {
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedMentor.branch && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-100">
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-orange-50 text-orange-700 text-xs font-semibold rounded-lg border border-orange-100">
+                          <span className="w-1.5 h-1.5 rounded-full bg-orange-500"></span>
                           <span>{selectedMentor.branch.branchName || 'Primary Branch'}</span>
-                          <span className="text-[10px] text-blue-500 font-normal">(Primary)</span>
+                          <span className="text-[10px] text-orange-500 font-normal">(Primary)</span>
                         </span>
                       )}
                       {selectedMentor.isMultipleBranch && Array.isArray(selectedMentor.multipleBranches) && selectedMentor.multipleBranches.map(b => (
-                        <span key={b._id || b} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-purple-50 text-purple-700 text-xs font-semibold rounded-lg border border-purple-100">
-                          <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                        <span key={b._id || b} className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 text-amber-700 text-xs font-semibold rounded-lg border border-amber-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                           <span>{b.branchName || 'Additional Branch'}</span>
-                          <span className="text-[10px] text-purple-500 font-normal">(Additional)</span>
+                          <span className="text-[10px] text-amber-600 font-normal">(Additional)</span>
                         </span>
                       ))}
                     </div>
@@ -748,11 +779,11 @@ export const MentorBatches = () => {
 
                 <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4.5">
                   <div className="bg-slate-50/50 rounded-2xl p-4.5 text-center border border-slate-100">
-                    <div className="text-2xl font-extrabold text-blue-600">{batches.length}</div>
+                    <div className="text-2xl font-extrabold text-orange-600">{batches.length}</div>
                     <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-1">Assigned Batches</div>
                   </div>
                   <div className="bg-slate-50/50 rounded-2xl p-4.5 text-center border border-slate-100">
-                    <div className="text-2xl font-extrabold text-green-600">{scheduleDetails.length}</div>
+                    <div className="text-2xl font-extrabold text-amber-600">{scheduleDetails.length}</div>
                     <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-1">Schedule Slots</div>
                   </div>
                 </div>
@@ -761,7 +792,7 @@ export const MentorBatches = () => {
               {/* Assigned Batches List */}
               <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
                 <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 border border-blue-100">
+                  <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center text-orange-600 border border-orange-100">
                     <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                     </svg>
@@ -783,13 +814,13 @@ export const MentorBatches = () => {
                           className={`group bg-white border rounded-xl p-4 shadow-sm hover:shadow-md transition-all relative cursor-help ${
                             scheduledToday
                               ? 'border-orange-300 ring-1 ring-orange-200 bg-orange-50/10 hover:border-orange-400'
-                              : 'border-slate-200/80 hover:border-blue-200/80'
+                              : 'border-slate-200/80 hover:border-orange-200/80'
                           }`}
                           onMouseEnter={(e) => handleBatchHover(e, batch)}
                           onMouseLeave={handleBatchLeave}
                         >
                           <div className="flex items-center justify-between mb-2">
-                            <h5 className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">{batch?.batchName}</h5>
+                            <h5 className="text-sm font-bold text-slate-800 group-hover:text-orange-600 transition-colors">{batch?.batchName}</h5>
                             <div className="flex items-center gap-1.5 flex-wrap justify-end">
                               {scheduledToday && (
                                 <span className="px-2 py-0.5 bg-orange-500 text-white text-[9px] rounded-full font-bold animate-pulse">
@@ -797,12 +828,12 @@ export const MentorBatches = () => {
                                 </span>
                               )}
                               {batch?.dayCombination && batch?.dayCombination !== 'N/A' && (
-                                <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] rounded-full font-bold border border-blue-100">
+                                <span className="px-2 py-0.5 bg-orange-50 text-orange-700 text-[10px] rounded-full font-bold border border-orange-100">
                                   {batch?.dayCombination}
                                 </span>
                               )}
                               {batch?.branchName && batch?.branchName !== 'N/A' && (
-                                <span className="px-2 py-0.5 bg-purple-50 text-purple-700 text-[10px] rounded-full font-bold border border-purple-100">
+                                <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] rounded-full font-bold border border-amber-200">
                                   {batch.branchName}
                                 </span>
                               )}
@@ -817,7 +848,7 @@ export const MentorBatches = () => {
                           {/* Hover hint */}
                           <div className="absolute right-3.5 bottom-3.5 opacity-0 group-hover:opacity-100 transition-opacity">
                             <span className="text-[9px] text-slate-500 flex items-center gap-1 font-bold">
-                              <svg className="w-3.5 h-3.5 text-blue-500 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <svg className="w-3.5 h-3.5 text-orange-500 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                               </svg>
@@ -834,10 +865,13 @@ export const MentorBatches = () => {
             </div>
 
             {/* Right Column: Weekly Schedule Timeline (span 7) */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+            <div
+              className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6 pb-4 sm:pb-5 flex flex-col min-h-0"
+              style={leftColHeight ? { maxHeight: `${leftColHeight}px` } : {}}
+            >
 
-              <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4">
-                <div className="w-8 h-8 rounded-lg bg-green-50 flex items-center justify-center text-green-600 border border-green-100">
+              <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4 flex-shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-orange-50 flex items-center justify-center text-orange-600 border border-orange-100">
                   <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
@@ -846,109 +880,113 @@ export const MentorBatches = () => {
               </div>
 
               {scheduleDetails.length === 0 ? (
-                <div className="text-center py-12 text-slate-500 text-sm font-medium">
+                <div className="flex-1 flex items-center justify-center py-12 text-slate-500 text-sm font-medium">
                   No schedule slots assigned to this mentor.
                 </div>
               ) : (
-                <div className="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-[2px] before:bg-green-50">
-                  {scheduleDetails.map((timeSlot, index) => (
-                    <div key={index} className="relative pl-7 group">
+                <div
+                  className="flex-1 overflow-y-auto pr-1.5 min-h-0 [scrollbar-width:thin] [scrollbar-color:#fdba74_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-orange-200 hover:[&::-webkit-scrollbar-thumb]:bg-orange-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent"
+                >
+                  <div className="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-[2px] before:bg-orange-100 pb-0.5">
+                    {scheduleDetails.map((timeSlot, index) => (
+                      <div key={index} className="relative pl-7 group">
 
-                      {/* Timeline dot */}
-                      <div className="absolute left-[7px] top-1.5 w-3.5 h-3.5 -translate-x-1/2 rounded-full bg-green-500 border-3 border-white shadow-sm group-hover:scale-110 transition-transform" />
+                        {/* Timeline dot */}
+                        <div className="absolute left-[7px] top-1.5 w-3.5 h-3.5 -translate-x-1/2 rounded-full bg-orange-500 border-3 border-white shadow-sm group-hover:scale-110 transition-transform" />
 
-                      <div className="bg-white border border-slate-200/70 rounded-2xl p-4.5 shadow-sm hover:shadow-md hover:border-green-200/80 transition-all">
-                        <div className="flex items-center justify-between mb-4">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-green-50 text-green-700 text-xs font-bold rounded-lg border border-green-100/60 shadow-sm">
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            {timeSlot?.timeSlot || 'N/A'}
-                          </span>
-                        </div>
+                        <div className="bg-white border border-slate-200/70 rounded-2xl p-4.5 shadow-sm hover:shadow-md hover:border-orange-200/80 transition-all">
+                          <div className="flex items-center justify-between mb-4">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-50 text-orange-700 text-xs font-bold rounded-lg border border-orange-100/60 shadow-sm">
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              </svg>
+                              {timeSlot?.timeSlot || 'N/A'}
+                            </span>
+                          </div>
 
-                        <div className="space-y-3.5">
-                          {(timeSlot?.subDetails || []).map((subDetail, subIndex) => {
-                            const isToday = subDetail?.day?.name?.toLowerCase() === todayDayName;
-                            return (
-                              <div
-                                key={subIndex}
-                                className={`rounded-xl p-3.5 border transition-all ${
-                                  isToday 
-                                    ? 'bg-orange-50/30 border-orange-300 shadow-sm ring-1 ring-orange-200/50' 
-                                    : 'bg-slate-50/50 border-slate-100'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between mb-2">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="inline-flex items-center px-2 py-0.5 bg-slate-200 text-slate-800 text-[10px] font-bold rounded-md uppercase tracking-wider">
-                                      {subDetail?.day?.name || 'N/A'}
+                          <div className="space-y-3.5">
+                            {(timeSlot?.subDetails || []).map((subDetail, subIndex) => {
+                              const isToday = subDetail?.day?.name?.toLowerCase() === todayDayName;
+                              return (
+                                <div
+                                  key={subIndex}
+                                  className={`rounded-xl p-3.5 border transition-all ${
+                                    isToday 
+                                      ? 'bg-orange-50/30 border-orange-300 shadow-sm ring-1 ring-orange-200/50' 
+                                      : 'bg-slate-50/50 border-slate-100'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between mb-2">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="inline-flex items-center px-2 py-0.5 bg-slate-200 text-slate-800 text-[10px] font-bold rounded-md uppercase tracking-wider">
+                                        {subDetail?.day?.name || 'N/A'}
+                                      </span>
+                                      {isToday && (
+                                        <span className="inline-flex items-center px-2 py-0.5 bg-orange-500 text-white text-[10px] font-bold rounded-md uppercase tracking-wider animate-pulse">
+                                          Today
+                                        </span>
+                                      )}
+                                      {subDetail?.branch?.branchName && (
+                                        <span className="inline-flex items-center px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-md border border-amber-200">
+                                          {subDetail.branch.branchName}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className={`text-[11px] font-bold ${subDetail?.batches?.length > 0 ? 'text-orange-600' : 'text-slate-500'}`}>
+                                      {subDetail?.batches?.length > 0 ? `${subDetail.batches.length} Batch(es) Active` : 'No Batches'}
                                     </span>
-                                    {isToday && (
-                                      <span className="inline-flex items-center px-2 py-0.5 bg-orange-500 text-white text-[10px] font-bold rounded-md uppercase tracking-wider animate-pulse">
-                                        Today
-                                      </span>
-                                    )}
-                                    {subDetail?.branch?.branchName && (
-                                      <span className="inline-flex items-center px-2 py-0.5 bg-purple-50 text-purple-700 text-[10px] font-bold rounded-md border border-purple-100">
-                                        {subDetail.branch.branchName}
-                                      </span>
-                                    )}
                                   </div>
-                                  <span className={`text-[11px] font-bold ${subDetail?.batches?.length > 0 ? (isToday ? 'text-orange-600' : 'text-blue-600') : 'text-slate-500'}`}>
-                                    {subDetail?.batches?.length > 0 ? `${subDetail.batches.length} Batch(es) Active` : 'No Batches'}
-                                  </span>
+
+                                  {subDetail?.batches?.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                      {subDetail.batches.map((b, bIdx) => (
+                                        <span
+                                          key={b?._id || bIdx}
+                                          className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors border inline-flex items-center gap-1.5 ${
+                                            isToday
+                                              ? 'bg-orange-500 text-white border-orange-600 shadow-sm'
+                                              : 'bg-orange-50/60 border-orange-100 text-orange-700 hover:bg-orange-100/80'
+                                          }`}
+                                        >
+                                          <span>{b?.batchName || 'N/A'}</span>
+                                          {b?.branchName && b?.branchName !== 'N/A' && (
+                                            <span className={`text-[10px] font-medium px-1 rounded ${isToday ? 'bg-orange-600 text-white' : 'bg-orange-100 text-orange-800'}`}>
+                                              {b.branchName}
+                                            </span>
+                                          )}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <p className="text-xs text-slate-500 italic font-medium">No active batches assigned to this slot</p>
+                                  )}
+
+                                  {/* Subject */}
+                                  {subDetail?.subject && subDetail.subject !== 'N/A' && (
+                                    <div className="mt-2.5 flex items-center text-[11px] text-orange-700 font-semibold bg-orange-50/50 px-2.5 py-1.5 rounded-lg border border-orange-100/60 w-fit">
+                                      <svg className="w-3.5 h-3.5 mr-1.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 6.253v13m0-13C10.832 5.433 9.496 5 8 5c-4 0-8 3-8 8s4 8 8 8c.94 0 1.841-.213 2.684-.606m3.56-5.894C15.687 7.159 15.589 8 15 8s-1.5-.5-1.5-.5V5a2 2 0 00-2-2h-2c-1.5 0-2 1-2 2v2.5" />
+                                      </svg>
+                                      <span>Subject: {subDetail.subject}</span>
+                                    </div>
+                                  )}
+
+                                  {/* Note */}
+                                  {subDetail?.note && (
+                                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-700 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
+                                      <span className="text-orange-500 flex-shrink-0 mt-0.5">📝</span>
+                                      <span className="italic leading-relaxed whitespace-pre-wrap break-words">{subDetail.note}</span>
+                                    </div>
+                                  )}
                                 </div>
-
-                                {subDetail?.batches?.length > 0 ? (
-                                  <div className="flex flex-wrap gap-1.5 mt-2">
-                                    {subDetail.batches.map((b, bIdx) => (
-                                      <span
-                                        key={b?._id || bIdx}
-                                        className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors border inline-flex items-center gap-1.5 ${
-                                          isToday
-                                            ? 'bg-orange-500 text-white border-orange-600 shadow-sm'
-                                            : 'bg-blue-50/50 border-blue-100/70 text-blue-700 hover:bg-blue-100/80'
-                                        }`}
-                                      >
-                                        <span>{b?.batchName || 'N/A'}</span>
-                                        {b?.branchName && b?.branchName !== 'N/A' && (
-                                          <span className={`text-[10px] font-medium px-1 rounded ${isToday ? 'bg-orange-600 text-white' : 'bg-blue-100 text-blue-800'}`}>
-                                            {b.branchName}
-                                          </span>
-                                        )}
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <p className="text-xs text-slate-500 italic font-medium">No active batches assigned to this slot</p>
-                                )}
-
-                                {/* Subject */}
-                                {subDetail?.subject && subDetail.subject !== 'N/A' && (
-                                  <div className="mt-2.5 flex items-center text-[11px] text-orange-700 font-semibold bg-orange-50/50 px-2.5 py-1.5 rounded-lg border border-orange-100/60 w-fit">
-                                    <svg className="w-3.5 h-3.5 mr-1.5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 6.253v13m0-13C10.832 5.433 9.496 5 8 5c-4 0-8 3-8 8s4 8 8 8c.94 0 1.841-.213 2.684-.606m3.56-5.894C15.687 7.159 15.589 8 15 8s-1.5-.5-1.5-.5V5a2 2 0 00-2-2h-2c-1.5 0-2 1-2 2v2.5" />
-                                    </svg>
-                                    <span>Subject: {subDetail.subject}</span>
-                                  </div>
-                                )}
-
-                                {/* Note */}
-                                {subDetail?.note && (
-                                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-start gap-1.5 text-[11px] text-slate-700 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
-                                    <span className="text-orange-500 flex-shrink-0 mt-0.5">📝</span>
-                                    <span className="italic leading-relaxed whitespace-pre-wrap break-words">{subDetail.note}</span>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
 
-                    </div>
-                  ))}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -962,7 +1000,7 @@ export const MentorBatches = () => {
       {/* Interactive Hover Batch Modal (Same as original popup) */}
       {hoveredBatchInfo && (
         <div
-          className="fixed z-[100] bg-white border border-gray-200/80 rounded-2xl shadow-xl p-4 w-68 text-gray-800 pointer-events-auto transform -translate-x-1/2 -translate-y-full border-t-4 border-t-blue-500 animate-fade-in"
+          className="fixed z-[100] bg-white border border-gray-200/80 rounded-2xl shadow-xl p-4 w-68 text-gray-800 pointer-events-auto transform -translate-x-1/2 -translate-y-full border-t-4 border-t-orange-500 animate-fade-in"
           style={{
             top: `${hoveredBatchInfo.y - 12}px`,
             left: `${hoveredBatchInfo.x}px`,
@@ -975,12 +1013,12 @@ export const MentorBatches = () => {
           }}
           onMouseLeave={handleBatchLeave}
         >
-          <h4 className="font-extrabold border-b border-gray-100 pb-2.5 mb-2.5 text-xs text-blue-600 flex items-center gap-2">
-            <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <h4 className="font-extrabold border-b border-gray-100 pb-2.5 mb-2.5 text-xs text-orange-600 flex items-center gap-2">
+            <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
             <span className="truncate">{hoveredBatchInfo.batch.batchName} Interns</span>
-            <span className="ml-auto px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] rounded-full font-bold border border-blue-100">
+            <span className="ml-auto px-2 py-0.5 bg-orange-50 text-orange-700 text-[10px] rounded-full font-bold border border-orange-100">
               {hoveredBatchInfo.batch.interns?.length || 0}
             </span>
           </h4>
@@ -989,13 +1027,13 @@ export const MentorBatches = () => {
               <ul className="space-y-2">
                 {hoveredBatchInfo.batch.interns.map((intern, idx) => (
                   <li key={intern._id || idx} className="flex items-center gap-2.5 py-1 border-b border-gray-50 last:border-0">
-                    <div className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-[10px] font-bold border border-blue-100 flex-shrink-0">
+                    <div className="w-6 h-6 rounded-full bg-orange-50 text-orange-600 flex items-center justify-center text-[10px] font-bold border border-orange-100 flex-shrink-0">
                       {idx + 1}
                     </div>
                     <div className="min-w-0 flex-1">
                       <span
                         onClick={() => navigate(`/menor-card?internId=${intern._id}`)}
-                        className="font-semibold text-gray-800 block leading-tight truncate hover:text-blue-600 hover:underline cursor-pointer transition-colors"
+                        className="font-semibold text-gray-800 block leading-tight truncate hover:text-orange-600 hover:underline cursor-pointer transition-colors"
                         title={`Go to ${intern.fullName}'s Mentor Card`}
                       >
                         {intern.fullName}

@@ -1056,6 +1056,90 @@ const downloadTaskAttachment = async (req, res) => {
   }
 };
 
+// -------------------- GET TASK MENTORS (BY BRANCH) --------------------
+const getTaskMentors = async (req, res) => {
+  try {
+    const { Staff } = require("../../models/administration/staffModel");
+    const Role = require("../../models/administration/roleModel");
+
+    const mentorRoles = await Role.find({
+      role: { $regex: /^mentor$/i },
+      isDeleted: { $ne: true }
+    }).select('_id');
+    const mentorRoleIds = mentorRoles.map(r => r._id);
+
+    const mentorRoleOrCondition = [
+      { role: { $in: mentorRoleIds } },
+      { typeOfEmployee: { $regex: /^mentor$/i } }
+    ];
+
+    let query = {
+      isDeleted: { $ne: true },
+      $or: mentorRoleOrCondition
+    };
+
+    let branch = req.query.branch;
+    if (!branch && req.userId) {
+      const loggedInStaff = await Staff.findById(req.userId).populate('role');
+      if (loggedInStaff && loggedInStaff.role) {
+        const userRoleName = typeof loggedInStaff.role === 'object' ? loggedInStaff.role.role : loggedInStaff.role;
+        if (userRoleName && userRoleName.toLowerCase() !== 'super admin') {
+          if (loggedInStaff.branch) {
+            branch = loggedInStaff.branch;
+          }
+        }
+      }
+    }
+
+    if (branch && branch !== 'all') {
+      let branchList = [];
+      if (Array.isArray(branch)) {
+        branchList = branch;
+      } else if (typeof branch === 'string' && branch.includes(',')) {
+        branchList = branch.split(',');
+      } else {
+        branchList = [branch];
+      }
+
+      const branchIds = branchList
+        .map(b => (b && typeof b === 'object' && b._id) ? b._id.toString() : (b ? b.toString() : ''))
+        .filter(b => mongoose.Types.ObjectId.isValid(b))
+        .map(b => new mongoose.Types.ObjectId(b));
+
+      if (branchIds.length > 0) {
+        query = {
+          isDeleted: { $ne: true },
+          $and: [
+            { $or: mentorRoleOrCondition },
+            {
+              $or: [
+                { branch: { $in: branchIds } },
+                { isMultipleBranch: true, multipleBranches: { $in: branchIds } }
+              ]
+            }
+          ]
+        };
+      }
+    }
+
+    const mentors = await Staff.find(query)
+      .populate('branch', 'branchName')
+      .populate('multipleBranches', 'branchName')
+      .populate('role', 'role description')
+      .select('-password')
+      .sort({ fullName: 1 });
+
+    res.status(200).json({
+      success: true,
+      message: "Task mentors fetched successfully",
+      data: mentors
+    });
+  } catch (error) {
+    console.error("Error fetching task mentors:", error);
+    res.status(500).json({ message: error.message || "Error fetching mentors" });
+  }
+};
+
 module.exports = {
   createTask,
   getTasks,
@@ -1072,5 +1156,6 @@ module.exports = {
   getTasksByAudience,
   getTasksByType,
   getMyTasks,
-  downloadTaskAttachment
+  downloadTaskAttachment,
+  getTaskMentors
 };

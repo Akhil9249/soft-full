@@ -874,11 +874,11 @@ export default function Dashboard() {
               {/* Day Progress Bars */}
               <div className="space-y-3">
                 {[
-                  { day: 'Mon', hours: '2.5h', width: '52%' },
-                  { day: 'Tue', hours: '1.2h', width: '28%' },
-                  { day: 'Wed', hours: '4.0h', width: '85%' },
-                  { day: 'Thu', hours: '0.5h', width: '12%' },
-                  { day: 'Fri', hours: '3.1h', width: '68%' },
+                  { day: 'Mon', hours: '4.1h', width: '82%' },
+                  { day: 'Tue', hours: '3.9h', width: '78%' },
+                  { day: 'Wed', hours: '4.8h', width: '95%' },
+                  { day: 'Thu', hours: '4.0h', width: '80%' },
+                  { day: 'Fri', hours: '4.4h', width: '88%' },
                 ].map((item, idx) => (
                   <div key={idx} className="flex items-center justify-between text-xs py-1">
                     <span className="text-gray-500 font-medium w-8">{item.day}</span>
@@ -916,7 +916,7 @@ export default function Dashboard() {
                 <div className="space-y-1.5 mt-3 text-xs text-white/90 font-medium">
                   <div className="flex items-center gap-2">
                     <Calendar size={13} className="text-white/90" />
-                    <span>Due: May 25th at 11:59 PM</span>
+                    <span>Due: December 18th at 11:59 PM</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <FileText size={13} className="text-white/90" />

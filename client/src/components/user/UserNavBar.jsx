@@ -180,7 +180,7 @@ const Sidebar = ({ isMobileMenuOpen, setIsMobileMenuOpen }) => {
               Weekly Schedule
             </Link>
 
-            {/* Weekly Card */}
+            {/* Mentor Card */}
             <Link
               to="/student/menor-card"
               onClick={() => handleNavItemClick('/student/menor-card')}
@@ -190,7 +190,7 @@ const Sidebar = ({ isMobileMenuOpen, setIsMobileMenuOpen }) => {
                 }`}
             >
               <FileText className="w-5 h-5 mr-3" />
-              Weekly Card
+              Mentor Card
             </Link>
 
             {/* Monthly Card */}

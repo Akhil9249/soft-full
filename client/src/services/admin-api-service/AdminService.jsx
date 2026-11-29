@@ -103,6 +103,62 @@ const AdminService = () => {
         return response.data;
     };
 
+    // ======================================== department management ========================================
+
+    const getDepartmentsData = async (queryParams = '') => {
+        const url = queryParams ? `/api/departments?${queryParams}` : "/api/departments";
+        const response = await axiosPrivate.get(url);
+        return response.data;
+    };
+
+    const postDepartmentData = async (data) => {
+        const response = await axiosPrivate.post("/api/departments", data);
+        return response.data;
+    };
+
+    const putDepartmentData = async (departmentId, data) => {
+        const response = await axiosPrivate.put(`/api/departments/${departmentId}`, data);
+        return response.data;
+    };
+
+    const deleteDepartmentData = async (departmentId) => {
+        const response = await axiosPrivate.delete(`/api/departments/${departmentId}`);
+        return response.data;
+    };
+
+    const toggleDepartmentStatus = async (departmentId) => {
+        const response = await axiosPrivate.patch(`/api/departments/${departmentId}/toggle-status`);
+        return response.data;
+    };
+
+    // ======================================== employee type management ========================================
+
+    const getEmployeeTypesData = async (queryParams = '') => {
+        const url = queryParams ? `/api/employee-types?${queryParams}` : "/api/employee-types";
+        const response = await axiosPrivate.get(url);
+        return response.data;
+    };
+
+    const postEmployeeTypeData = async (data) => {
+        const response = await axiosPrivate.post("/api/employee-types", data);
+        return response.data;
+    };
+
+    const putEmployeeTypeData = async (employeeTypeId, data) => {
+        const response = await axiosPrivate.put(`/api/employee-types/${employeeTypeId}`, data);
+        return response.data;
+    };
+
+    const deleteEmployeeTypeData = async (employeeTypeId) => {
+        const response = await axiosPrivate.delete(`/api/employee-types/${employeeTypeId}`);
+        return response.data;
+    };
+
+    const toggleEmployeeTypeStatus = async (employeeTypeId) => {
+        const response = await axiosPrivate.patch(`/api/employee-types/${employeeTypeId}/toggle-status`);
+        return response.data;
+    };
+
     // ======================================== intern management ========================================
 
     const getInternsData = async (queryParams = '') => {
@@ -319,6 +375,12 @@ const AdminService = () => {
             responseType: 'blob'
         });
         return response;
+    };
+
+    const getTaskMentorsData = async (queryParams = '') => {
+        const url = queryParams ? `/api/tasks/mentors?${queryParams}` : "/api/tasks/mentors";
+        const response = await axiosPrivate.get(url);
+        return response.data;
     };
 
     // ======================================== material management ========================================
@@ -696,6 +758,18 @@ const AdminService = () => {
         putBranchesData,
         deleteBranchesData,
         toggleBranchStatus,
+        //========== department
+        getDepartmentsData,
+        postDepartmentData,
+        putDepartmentData,
+        deleteDepartmentData,
+        toggleDepartmentStatus,
+        //========== employee type
+        getEmployeeTypesData,
+        postEmployeeTypeData,
+        putEmployeeTypeData,
+        deleteEmployeeTypeData,
+        toggleEmployeeTypeStatus,
         //======== intern
         getInternsData,
         getInternByIdData,
@@ -736,6 +810,7 @@ const AdminService = () => {
         putTasksData,
         deleteTasksData,
         downloadTaskAttachment,
+        getTaskMentorsData,
         getMaterialsData,
         postMaterialsData,
         putMaterialsData,
@@ -816,6 +891,11 @@ const AdminService = () => {
 
         putMentorCardData: async (id, data) => {
             const response = await axiosPrivate.put(`/api/mentor-card/${id}`, data);
+            return response.data;
+        },
+
+        deleteMentorCardData: async (id) => {
+            const response = await axiosPrivate.delete(`/api/mentor-card/${id}`);
             return response.data;
         },
 

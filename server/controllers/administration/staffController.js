@@ -298,15 +298,17 @@ const getStaff = async (req, res) => {
             }
           }
 
-          // If any staff gets in the page, it must not show the current staff's details
-          const currentStaffId = loggedInUser._id || req.userId;
-          if (currentStaffId) {
-            query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
-          }
-          const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
-          if (excludeEmails.length > 0) {
-            query.email = { $nin: excludeEmails };
-            query.officialEmail = { $nin: excludeEmails };
+          // If any staff gets in the page, it must not show the current staff's details unless includeSelf is requested
+          if (req.query.includeSelf !== 'true') {
+            const currentStaffId = loggedInUser._id || req.userId;
+            if (currentStaffId) {
+              query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
+            }
+            const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
+            if (excludeEmails.length > 0) {
+              query.email = { $nin: excludeEmails };
+              query.officialEmail = { $nin: excludeEmails };
+            }
           }
         }
       }
@@ -440,15 +442,17 @@ const getAllStaff = async (req, res) => {
             }
           }
 
-          // If any staff gets in the page, it must not show the current staff's details
-          const currentStaffId = loggedInUser._id || req.userId;
-          if (currentStaffId) {
-            query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
-          }
-          const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
-          if (excludeEmails.length > 0) {
-            query.email = { $nin: excludeEmails };
-            query.officialEmail = { $nin: excludeEmails };
+          // If any staff gets in the page, it must not show the current staff's details unless includeSelf is requested
+          if (req.query.includeSelf !== 'true') {
+            const currentStaffId = loggedInUser._id || req.userId;
+            if (currentStaffId) {
+              query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
+            }
+            const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
+            if (excludeEmails.length > 0) {
+              query.email = { $nin: excludeEmails };
+              query.officialEmail = { $nin: excludeEmails };
+            }
           }
         }
       }
@@ -523,15 +527,17 @@ const getAllActiveStaff = async (req, res) => {
             }
           }
 
-          // If any staff gets in the page, it must not show the current staff's details
-          const currentStaffId = loggedInUser._id || req.userId;
-          if (currentStaffId) {
-            query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
-          }
-          const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
-          if (excludeEmails.length > 0) {
-            query.email = { $nin: excludeEmails };
-            query.officialEmail = { $nin: excludeEmails };
+          // If any staff gets in the page, it must not show the current staff's details unless includeSelf is requested
+          if (req.query.includeSelf !== 'true') {
+            const currentStaffId = loggedInUser._id || req.userId;
+            if (currentStaffId) {
+              query._id = { $ne: new mongoose.Types.ObjectId(currentStaffId) };
+            }
+            const excludeEmails = [loggedInUser.email, loggedInUser.officialEmail].filter(Boolean);
+            if (excludeEmails.length > 0) {
+              query.email = { $nin: excludeEmails };
+              query.officialEmail = { $nin: excludeEmails };
+            }
           }
         }
       }
