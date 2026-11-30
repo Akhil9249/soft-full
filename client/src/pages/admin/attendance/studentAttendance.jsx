@@ -312,7 +312,7 @@ const AttendanceRow = ({ attendance, isPresent, onToggle }) => (
         <div className="font-medium text-gray-800 pl-2 sm:pl-4 truncate">{attendance.name}</div>
         <div className="text-gray-600 truncate text-[10px] sm:text-xs">{attendance.email || 'N/A'}</div>
         <div className="text-gray-600 truncate text-[10px] sm:text-xs pr-2">{attendance.courseName || 'N/A'}</div>
-        <div className="flex items-center">
+        <div className="flex items-center justify-center">
             {attendance.attendanceStatus === null ? (
                 <span className="px-1.5 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-medium bg-gray-100 text-gray-800 border border-gray-200">
                     Not Created
@@ -327,7 +327,7 @@ const AttendanceRow = ({ attendance, isPresent, onToggle }) => (
             )}
         </div>
         {/* Mentor Card Link */}
-        <div className="flex items-center text-sm">
+        <div className="flex items-center justify-center text-sm">
             <Link to={`/menor-card?internId=${attendance.id}`} className="text-orange-600 hover:text-orange-800 underline font-medium text-[10px] sm:text-xs">
                 View Card
             </Link>
@@ -861,12 +861,13 @@ const AttendanceContent = ({ activeTab, setActiveTab }) => {
     };
 
     // Fetch attendance data for selected date and filters
-    const fetchAttendanceForDate = async (date, branchId = null, courseId = null, page = 1, batchId = null, timingId = null, dayComboId = undefined) => {
+    const fetchAttendanceForDate = async (date, branchId = null, courseId = null, page = 1, batchId = null, timingId = null, dayComboId = undefined, customLimit = null) => {
         try {
             setLoading(true);
             const activeBatchId = batchId || selectedBatch || null;
             const activeTimingId = timingId !== undefined ? timingId : (selectedTiming || null);
             const activeDayComboId = dayComboId !== undefined ? dayComboId : (selectedDayCombination || null);
+            const activeLimit = customLimit || itemsPerPage;
             const response = await getInternsByAttendanceDate(date, branchId, activeDayComboId, courseId, activeTimingId, activeBatchId);
             console.log('Interns with attendance for date:', date, 'branch:', branchId, 'course:', courseId, 'batch:', activeBatchId, 'timing:', activeTimingId, 'dayCombo:', activeDayComboId, response);
 
@@ -899,9 +900,9 @@ const AttendanceContent = ({ activeTab, setActiveTab }) => {
 
                 // Calculate pagination
                 const totalRecords = transformedInterns.length;
-                const totalPages = Math.ceil(totalRecords / itemsPerPage);
-                const startIndex = (page - 1) * itemsPerPage;
-                const endIndex = startIndex + itemsPerPage;
+                const totalPages = Math.ceil(totalRecords / activeLimit) || 1;
+                const startIndex = (page - 1) * activeLimit;
+                const endIndex = startIndex + activeLimit;
                 const paginatedRecords = transformedInterns.slice(startIndex, endIndex);
 
                 setAttendanceRecords(paginatedRecords);
@@ -1175,31 +1176,60 @@ const AttendanceContent = ({ activeTab, setActiveTab }) => {
     };
 
     // Pagination handlers
-    const handlePageChange = async (page) => {
-        setCurrentPage(page);
-        await fetchAttendanceForDate(
-            selectedDate,
-            isMentor ? null : (selectedBranch || null),
-            null,
-            page,
-            selectedBatch || null,
-            isMentor ? selectedTiming : null
-        );
+    const handlePageChange = async (newPage) => {
+        if (newPage >= 1 && newPage <= totalPages) {
+            setCurrentPage(newPage);
+            if (allAttendanceRecords && allAttendanceRecords.length > 0) {
+                const startIndex = (newPage - 1) * itemsPerPage;
+                const endIndex = startIndex + itemsPerPage;
+                const paginated = allAttendanceRecords.slice(startIndex, endIndex);
+                setAttendanceRecords(paginated);
+
+                const attendanceMap = {};
+                paginated.forEach(record => {
+                    attendanceMap[record.id] = record.attendanceStatus;
+                });
+                setAttendance(prev => ({ ...prev, ...attendanceMap }));
+            } else {
+                await fetchAttendanceForDate(
+                    selectedDate,
+                    isMentor ? null : (selectedBranch || null),
+                    null,
+                    newPage,
+                    selectedBatch || null,
+                    isMentor ? selectedTiming : null
+                );
+            }
+        }
     };
 
-    const handleItemsPerPageChange = (e) => {
-        const newItemsPerPage = parseInt(e.target.value);
-        setItemsPerPage(newItemsPerPage);
-        setCurrentPage(1); // Reset to first page when changing items per page
-        // Re-fetch with new pagination settings
-        fetchAttendanceForDate(
-            selectedDate,
-            isMentor ? null : (selectedBranch || null),
-            null,
-            1,
-            selectedBatch || null,
-            isMentor ? selectedTiming : null
-        );
+    const handleLimitChange = async (newLimit) => {
+        setItemsPerPage(newLimit);
+        setCurrentPage(1);
+        if (allAttendanceRecords && allAttendanceRecords.length > 0) {
+            const total = allAttendanceRecords.length;
+            const pages = Math.ceil(total / newLimit) || 1;
+            setTotalPages(pages);
+            const paginated = allAttendanceRecords.slice(0, newLimit);
+            setAttendanceRecords(paginated);
+
+            const attendanceMap = {};
+            paginated.forEach(record => {
+                attendanceMap[record.id] = record.attendanceStatus;
+            });
+            setAttendance(prev => ({ ...prev, ...attendanceMap }));
+        } else {
+            await fetchAttendanceForDate(
+                selectedDate,
+                isMentor ? null : (selectedBranch || null),
+                null,
+                1,
+                selectedBatch || null,
+                isMentor ? selectedTiming : null,
+                undefined,
+                newLimit
+            );
+        }
     };
 
     // Total present and absent are now calculated from full dataset in fetchAttendanceForDate
@@ -1431,8 +1461,8 @@ const AttendanceContent = ({ activeTab, setActiveTab }) => {
                                 <div className="pl-2 sm:pl-4">Intern Name</div>
                                 <div>Email</div>
                                 <div className="pr-2">Course</div>
-                                <div>Status</div>
-                                <div>Mentor Card</div>
+                                <div className="text-center">Status</div>
+                                <div className="text-center">Mentor Card</div>
                                 <div className="text-right pr-2 sm:pr-4">Actions</div>
                             </div>
 
@@ -1492,55 +1522,72 @@ const AttendanceContent = ({ activeTab, setActiveTab }) => {
                         </div>
 
                         {/* Pagination Controls */}
-                        {totalRecords > 0 && (
-                            <div className="mt-4 sm:mt-6 flex flex-col sm:flex-row justify-between items-center gap-4">
-                                <div className="text-xs sm:text-sm text-gray-600 text-center sm:text-left">
-                                    Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalRecords)} of {totalRecords} records
+                        {(totalRecords > 0 || totalPages > 1) && (
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 px-4 py-3 bg-white border-t border-gray-200">
+                                <div className="flex items-center text-xs sm:text-sm text-gray-700 text-center sm:text-left">
+                                    <span>
+                                        Showing {totalRecords === 0 ? 0 : ((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalRecords)} of {totalRecords} results
+                                    </span>
                                 </div>
 
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={() => handlePageChange(currentPage - 1)}
-                                        disabled={currentPage === 1}
-                                        className="px-2 sm:px-3 py-1 text-xs sm:text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        Previous
-                                    </button>
-
-                                    <div className="flex gap-1">
-                                        {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                                            let pageNum;
-                                            if (totalPages <= 5) {
-                                                pageNum = i + 1;
-                                            } else if (currentPage <= 3) {
-                                                pageNum = i + 1;
-                                            } else if (currentPage >= totalPages - 2) {
-                                                pageNum = totalPages - 4 + i;
-                                            } else {
-                                                pageNum = currentPage - 2 + i;
-                                            }
-
-                                            return (
-                                                <button
-                                                    key={pageNum}
-                                                    onClick={() => handlePageChange(pageNum)}
-                                                    className={`px-2 sm:px-3 py-1 text-xs sm:text-sm border rounded ${currentPage === pageNum
-                                                        ? 'bg-amber-500 text-white border-amber-500'
-                                                        : 'border-gray-300 hover:bg-gray-50'
-                                                        }`}
-                                                >
-                                                    {pageNum}
-                                                </button>
-                                            );
-                                        })}
+                                <div className="flex items-center space-x-2">
+                                    {/* Limit Selector (5, 10, 15) */}
+                                    <div className="flex items-center space-x-1 mr-2">
+                                        {[5, 10, 15].map((size) => (
+                                            <button
+                                                key={size}
+                                                type="button"
+                                                onClick={() => handleLimitChange(size)}
+                                                disabled={loading}
+                                                className={`px-3 py-1.5 sm:py-2 text-sm font-medium rounded-md border transition-colors duration-200 ${
+                                                    itemsPerPage === size
+                                                        ? 'text-white bg-orange-500 border-orange-500 shadow-sm font-semibold'
+                                                        : 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50'
+                                                } ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                title={`Show ${size} per page`}
+                                            >
+                                                {size}
+                                            </button>
+                                        ))}
                                     </div>
 
+                                    {/* Previous Button */}
+                                    <button
+                                        onClick={() => handlePageChange(currentPage - 1)}
+                                        disabled={currentPage <= 1 || loading}
+                                        className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
+                                            currentPage > 1 && !loading
+                                                ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50 cursor-pointer'
+                                                : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
+                                        }`}
+                                    >
+                                        <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                                        </svg>
+                                        {loading ? 'Loading...' : 'Previous'}
+                                    </button>
+
+                                    {/* Current Page Info */}
+                                    <div className="flex items-center space-x-2">
+                                        <span className="text-sm text-gray-600 whitespace-nowrap">
+                                            Page {currentPage} of {totalPages}
+                                        </span>
+                                    </div>
+
+                                    {/* Next Button */}
                                     <button
                                         onClick={() => handlePageChange(currentPage + 1)}
-                                        disabled={currentPage === totalPages}
-                                        className="px-2 sm:px-3 py-1 text-xs sm:text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                                        disabled={currentPage >= totalPages || loading}
+                                        className={`w-28 py-2 text-sm font-medium rounded-md border transition-colors duration-200 flex items-center justify-center ${
+                                            currentPage < totalPages && !loading
+                                                ? 'text-gray-700 bg-white border-gray-300 hover:bg-gray-50 cursor-pointer'
+                                                : 'text-gray-400 bg-gray-100 border-gray-200 cursor-not-allowed'
+                                        }`}
                                     >
-                                        Next
+                                        {loading ? 'Loading...' : 'Next'}
+                                        <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                                        </svg>
                                     </button>
                                 </div>
                             </div>
