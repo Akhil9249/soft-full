@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Navbar } from '../../../components/admin/AdminNavBar';
 import useAuth from '../../../hooks/useAuth';
@@ -18,6 +18,48 @@ const MenorCard = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingCardId, setEditingCardId] = useState(null);
     const [submitting, setSubmitting] = useState(false);
+
+    // Modern Feedback & Modal States
+    const [formError, setFormError] = useState(null);
+    const [toast, setToast] = useState({
+        show: false,
+        type: 'info',
+        title: '',
+        message: ''
+    });
+    const toastTimeoutRef = useRef(null);
+
+    const [deleteModal, setDeleteModal] = useState({
+        isOpen: false,
+        cardId: null,
+        isDeleting: false
+    });
+
+    const showToastNotification = (type, message, title = '') => {
+        if (toastTimeoutRef.current) {
+            clearTimeout(toastTimeoutRef.current);
+        }
+        setToast({
+            show: true,
+            type,
+            title: title || (type === 'error' ? 'Error' : type === 'success' ? 'Success' : type === 'warning' ? 'Attention' : 'Notice'),
+            message
+        });
+        toastTimeoutRef.current = setTimeout(() => {
+            setToast(prev => ({ ...prev, show: false }));
+        }, 4500);
+    };
+
+    const closeToast = () => {
+        if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+        setToast(prev => ({ ...prev, show: false }));
+    };
+
+    useEffect(() => {
+        return () => {
+            if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+        };
+    }, []);
 
     // Mode: 'single' (default) or 'multiple'
     const [entryMode, setEntryMode] = useState('single');
@@ -85,8 +127,16 @@ const MenorCard = () => {
             const cards = response?.data?.cards || [];
             const intern = response?.data?.intern;
 
-            setMentorCards(cards);
-            calculateStats(cards);
+            // Sort ascending by date (orderly by date: earliest date first)
+            const sortedCards = [...cards].sort((a, b) => {
+                const dateA = new Date(a.startDate || a.createdAt || 0).getTime();
+                const dateB = new Date(b.startDate || b.createdAt || 0).getTime();
+                if (dateA !== dateB) return dateA - dateB;
+                return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+            });
+
+            setMentorCards(sortedCards);
+            calculateStats(sortedCards);
 
             if (intern) {
                 setInternDetails(intern);
@@ -107,6 +157,7 @@ const MenorCard = () => {
 
     // Single day input handler
     const handleInputChange = (e) => {
+        if (formError) setFormError(null);
         const { name, value, type, checked } = e.target;
         setFormData(prev => ({
             ...prev,
@@ -116,6 +167,7 @@ const MenorCard = () => {
 
     // Date range generator for multiple days
     const handleRangeChange = (field, value) => {
+        if (formError) setFormError(null);
         const nextRange = { ...dateRange, [field]: value };
         setDateRange(nextRange);
         if (nextRange.startDate && nextRange.endDate) {
@@ -161,6 +213,7 @@ const MenorCard = () => {
     };
 
     const handleMultiEntryChange = (index, field, value) => {
+        if (formError) setFormError(null);
         setMultiEntries(prev => {
             const updated = [...prev];
             updated[index] = {
@@ -174,10 +227,13 @@ const MenorCard = () => {
     const applySubjectToAll = () => {
         const firstSubject = multiEntries[0]?.subject || '';
         if (!firstSubject.trim()) {
-            alert("Please enter a subject on Day 1 first.");
+            setFormError("Please enter a subject on Day 1 first before applying to all.");
+            showToastNotification('warning', "Please enter a subject on Day 1 first.", "Subject Required");
             return;
         }
+        setFormError(null);
         setMultiEntries(prev => prev.map(entry => ({ ...entry, subject: firstSubject })));
+        showToastNotification('info', `Applied "${firstSubject}" to all ${multiEntries.length} day(s).`, "Subject Applied");
     };
 
     const removeMultiEntry = (index) => {
@@ -187,6 +243,7 @@ const MenorCard = () => {
     const handleEdit = (card) => {
         setEditingCardId(card._id);
         setEntryMode('single'); // Editing is always single entry
+        setFormError(null);
         setFormData({
             startDate: card.startDate ? new Date(card.startDate).toISOString().split('T')[0] : '',
             subject: card.subject || '',
@@ -203,6 +260,7 @@ const MenorCard = () => {
     const handleAddNew = () => {
         setEditingCardId(null);
         setEntryMode('single'); // Defaults to single day initially
+        setFormError(null);
         setFormData({
             startDate: new Date().toISOString().split('T')[0],
             subject: '',
@@ -222,14 +280,27 @@ const MenorCard = () => {
         setIsModalOpen(true);
     };
 
-    const handleDelete = async (cardId) => {
-        if (!window.confirm("Are you sure you want to delete this mentor card entry?")) return;
+    const handleDelete = (cardId) => {
+        setDeleteModal({
+            isOpen: true,
+            cardId,
+            isDeleting: false
+        });
+    };
+
+    const confirmDelete = async () => {
+        if (!deleteModal.cardId) return;
         try {
-            await deleteMentorCardData(cardId);
+            setDeleteModal(prev => ({ ...prev, isDeleting: true }));
+            await deleteMentorCardData(deleteModal.cardId);
+            setDeleteModal({ isOpen: false, cardId: null, isDeleting: false });
+            showToastNotification('success', "Mentor card entry deleted successfully.", "Entry Deleted");
             fetchInternAndCards();
         } catch (error) {
             console.error("Error deleting mentor card:", error);
-            alert(error?.response?.data?.message || "Error deleting entry");
+            const errMsg = error?.response?.data?.message || error?.message || "Error deleting entry";
+            setDeleteModal({ isOpen: false, cardId: null, isDeleting: false });
+            showToastNotification('error', errMsg, "Deletion Failed");
         }
     };
 
@@ -237,15 +308,23 @@ const MenorCard = () => {
         e.preventDefault();
 
         if (!internId) {
-            alert("Intern ID is missing. Please navigate to this page from the student list.");
+            showToastNotification('error', "Intern ID is missing. Please navigate to this page from the student list.", "Missing Intern ID");
             return;
         }
 
         try {
             setSubmitting(true);
+            setFormError(null);
 
             if (editingCardId) {
                 // Edit existing single card
+                if (!formData.subject?.trim()) {
+                    setFormError("Please enter a subject.");
+                    showToastNotification('warning', "Please enter a subject before saving.", "Subject Required");
+                    setSubmitting(false);
+                    return;
+                }
+
                 const submissionData = {
                     internId: internId,
                     startDate: formData.startDate || undefined,
@@ -261,7 +340,8 @@ const MenorCard = () => {
             } else if (entryMode === 'single') {
                 // Single day submission
                 if (!formData.subject?.trim()) {
-                    alert("Please enter a subject.");
+                    setFormError("Please enter a subject.");
+                    showToastNotification('warning', "Please enter a subject before saving.", "Subject Required");
                     setSubmitting(false);
                     return;
                 }
@@ -281,7 +361,8 @@ const MenorCard = () => {
             } else {
                 // Multiple days submission
                 if (!multiEntries || multiEntries.length === 0) {
-                    alert("Please select start and end dates to generate days.");
+                    setFormError("Please select start and end dates to generate days.");
+                    showToastNotification('warning', "Please select start and end dates to generate days.", "Dates Required");
                     setSubmitting(false);
                     return;
                 }
@@ -294,7 +375,8 @@ const MenorCard = () => {
                 );
 
                 if (filledEntries.length === 0) {
-                    alert("Please fill at least one day's subject or topic before submitting.");
+                    setFormError("Please fill at least one day's subject or topic before submitting.");
+                    showToastNotification('warning', "Please fill at least one day's subject or topic before submitting.", "Entries Empty");
                     setSubmitting(false);
                     return;
                 }
@@ -313,10 +395,14 @@ const MenorCard = () => {
 
             setIsModalOpen(false);
             setEditingCardId(null);
+            setFormError(null);
+            showToastNotification('success', editingCardId ? "Mentor card updated successfully!" : "Mentor card saved successfully!", "Saved Successfully");
             fetchInternAndCards();
         } catch (error) {
             console.error("Error saving mentor card:", error);
-            alert(error?.response?.data?.message || "Error saving data");
+            const errorMsg = error?.response?.data?.message || error?.message || "Error saving data";
+            setFormError(errorMsg);
+            showToastNotification('error', errorMsg, "Submission Failed");
         } finally {
             setSubmitting(false);
         }
@@ -326,7 +412,7 @@ const MenorCard = () => {
         <>
             <Navbar headData={internDetails?.fullName ? `${internDetails.fullName}'s Card` : "Menor Card"} activeTab="Menor Card" />
 
-            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-3.5 sm:p-6 font-sans rounded-2xl">
+            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-1 sm:p-6 font-sans rounded-2xl">
                 {/* Header Section */}
                 <div className="bg-white rounded-2xl p-4 sm:p-6 mb-6 border border-gray-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5 sm:gap-6 min-w-0">
@@ -397,7 +483,7 @@ const MenorCard = () => {
                                     mentorCards.map((row, idx) => (
                                         <tr key={row._id || idx} className="border-b border-gray-150 hover:bg-gray-50/50 transition-colors group">
                                             <td className="p-4 font-bold text-orange-600 border-r border-gray-150">
-                                                #{mentorCards.length - idx}
+                                                #{idx + 1}
                                             </td>
                                             <td className="p-4 text-xs text-gray-600 whitespace-nowrap font-medium">
                                                 {row.startDate ? new Date(row.startDate).toLocaleDateString('en-GB') : '-'}
@@ -469,7 +555,7 @@ const MenorCard = () => {
                                 {/* Top Row: Index Badge & Date */}
                                 <div className="flex items-center justify-between pb-2.5 border-b border-gray-100">
                                     <span className="px-2.5 py-1 bg-orange-50 text-orange-600 font-extrabold text-sm rounded-lg border border-orange-100">
-                                        #{mentorCards.length - idx}
+                                        #{idx + 1}
                                     </span>
                                     <div className="text-xs text-gray-600 font-medium">
                                         {row.startDate ? new Date(row.startDate).toLocaleDateString('en-GB') : '-'}
@@ -560,6 +646,31 @@ const MenorCard = () => {
 
                         {/* Modal Body */}
                         <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5">
+
+                            {/* In-Modal Inline Error / Validation Banner */}
+                            {formError && (
+                                <div className="bg-red-50/95 border border-red-200 text-red-800 rounded-xl p-3.5 flex items-start gap-3 shadow-xs animate-in fade-in duration-150">
+                                    <div className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                        </svg>
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-bold text-xs sm:text-sm text-red-900">Submission Error</p>
+                                        <p className="text-xs text-red-700 mt-0.5 leading-relaxed break-words">{formError}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormError(null)}
+                                        className="text-red-400 hover:text-red-600 transition-colors p-0.5"
+                                        title="Dismiss"
+                                    >
+                                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            )}
 
                             {/* Mode Switcher: Only shown when adding new */}
                             {!editingCardId && (
@@ -935,6 +1046,100 @@ const MenorCard = () => {
                                 </span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+            {/* Delete Confirmation Modal */}
+            {deleteModal.isOpen && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-[100] p-4">
+                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 text-center animate-in fade-in zoom-in-95 duration-150">
+                        <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 mx-auto flex items-center justify-center mb-4">
+                            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </div>
+                        <h3 className="text-lg font-bold text-gray-900 mb-1.5">Delete Mentor Card</h3>
+                        <p className="text-xs sm:text-sm text-gray-500 mb-6 leading-relaxed">
+                            Are you sure you want to delete this mentor card record? This action will remove it from the intern's evaluation history.
+                        </p>
+                        <div className="flex items-center justify-center gap-3">
+                            <button
+                                type="button"
+                                disabled={deleteModal.isDeleting}
+                                onClick={() => setDeleteModal({ isOpen: false, cardId: null, isDeleting: false })}
+                                className="px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deleteModal.isDeleting}
+                                onClick={confirmDelete}
+                                className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-red-500 hover:bg-red-600 rounded-xl transition-all flex items-center gap-2 shadow-sm active:scale-95"
+                            >
+                                {deleteModal.isDeleting && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>}
+                                <span>{deleteModal.isDeleting ? 'Deleting...' : 'Delete Entry'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Toast Notification Container */}
+            {toast.show && (
+                <div className="fixed top-5 right-4 sm:right-6 z-[9999] max-w-sm w-full animate-in fade-in slide-in-from-top-4 duration-200">
+                    <div className={`p-4 rounded-2xl shadow-xl border flex items-start gap-3 backdrop-blur-md transition-all ${
+                        toast.type === 'error'
+                            ? 'bg-red-50/95 border-red-200 text-red-900'
+                            : toast.type === 'success'
+                            ? 'bg-emerald-50/95 border-emerald-200 text-emerald-900'
+                            : toast.type === 'warning'
+                            ? 'bg-amber-50/95 border-amber-200 text-amber-900'
+                            : 'bg-blue-50/95 border-blue-200 text-blue-900'
+                    }`}>
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            toast.type === 'error'
+                                ? 'bg-red-100 text-red-600'
+                                : toast.type === 'success'
+                                ? 'bg-emerald-100 text-emerald-600'
+                                : toast.type === 'warning'
+                                ? 'bg-amber-100 text-amber-600'
+                                : 'bg-blue-100 text-blue-600'
+                        }`}>
+                            {toast.type === 'error' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                </svg>
+                            )}
+                            {toast.type === 'success' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                </svg>
+                            )}
+                            {toast.type === 'warning' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                </svg>
+                            )}
+                            {toast.type === 'info' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z" />
+                                </svg>
+                            )}
+                        </div>
+                        <div className="flex-1 min-w-0 pt-0.5">
+                            <h4 className="text-xs sm:text-sm font-bold">{toast.title}</h4>
+                            <p className="text-xs mt-0.5 leading-relaxed break-words opacity-90">{toast.message}</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={closeToast}
+                            className="text-gray-400 hover:text-gray-700 p-1 rounded-lg transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
                     </div>
                 </div>
             )}

@@ -552,7 +552,7 @@ const LeaveRequest = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-6 font-sans text-gray-800">
+    <div className="min-h-screen bg-gray-50/50 p-2 font-sans text-gray-800">
       <Navbar headData="Leave Requests" activeTab={activeTab === 'leaveList' ? 'My Leave Requests' : 'Apply Leave'}>
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="w-full sm:w-auto">

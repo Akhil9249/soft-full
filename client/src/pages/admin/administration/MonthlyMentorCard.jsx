@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Navbar } from '../../../components/admin/AdminNavBar';
 import useAuth from '../../../hooks/useAuth';
@@ -23,6 +23,49 @@ const MonthlyMenorCard = () => {
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingCardId, setEditingCardId] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
+
+    // Modern Feedback & Modal States
+    const [formError, setFormError] = useState(null);
+    const [toast, setToast] = useState({
+        show: false,
+        type: 'info',
+        title: '',
+        message: ''
+    });
+    const toastTimeoutRef = useRef(null);
+
+    const [deleteModal, setDeleteModal] = useState({
+        isOpen: false,
+        cardId: null,
+        isDeleting: false
+    });
+
+    const showToastNotification = (type, message, title = '') => {
+        if (toastTimeoutRef.current) {
+            clearTimeout(toastTimeoutRef.current);
+        }
+        setToast({
+            show: true,
+            type,
+            title: title || (type === 'error' ? 'Error' : type === 'success' ? 'Success' : type === 'warning' ? 'Attention' : 'Notice'),
+            message
+        });
+        toastTimeoutRef.current = setTimeout(() => {
+            setToast(prev => ({ ...prev, show: false }));
+        }, 4500);
+    };
+
+    const closeToast = () => {
+        if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+        setToast(prev => ({ ...prev, show: false }));
+    };
+
+    useEffect(() => {
+        return () => {
+            if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+        };
+    }, []);
 
     const [stats, setStats] = useState({
         avgTechnical: 0,
@@ -137,6 +180,7 @@ const MonthlyMenorCard = () => {
     }, [internId]);
 
     const handleInputChange = (e) => {
+        if (formError) setFormError(null);
         const { name, value, type, checked } = e.target;
         setFormData({
             ...formData,
@@ -146,6 +190,7 @@ const MonthlyMenorCard = () => {
 
     const handleAddNew = () => {
         setEditingCardId(null);
+        setFormError(null);
         setFormData({
             month: (monthlyCards.length > 0 ? Math.max(...monthlyCards.map(c => Number(c.month) || 0)) + 1 : 1),
             isAptitude: false,
@@ -173,6 +218,7 @@ const MonthlyMenorCard = () => {
 
     const handleEdit = (card) => {
         setEditingCardId(card._id);
+        setFormError(null);
         setFormData({
             month: card.month || 1,
             isAptitude: card.isAptitude || false,
@@ -198,14 +244,27 @@ const MonthlyMenorCard = () => {
         setIsModalOpen(true);
     };
 
-    const handleDelete = async (cardId) => {
-        if (!window.confirm("Are you sure you want to delete this monthly mentor card entry?")) return;
+    const handleDelete = (cardId) => {
+        setDeleteModal({
+            isOpen: true,
+            cardId,
+            isDeleting: false
+        });
+    };
+
+    const confirmDelete = async () => {
+        if (!deleteModal.cardId) return;
         try {
-            await deleteMonthlyCardData(cardId);
+            setDeleteModal(prev => ({ ...prev, isDeleting: true }));
+            await deleteMonthlyCardData(deleteModal.cardId);
+            setDeleteModal({ isOpen: false, cardId: null, isDeleting: false });
+            showToastNotification('success', "Monthly mentor card deleted successfully.", "Entry Deleted");
             fetchInternAndCards();
         } catch (error) {
             console.error("Error deleting monthly card:", error);
-            alert(error?.response?.data?.message || "Failed to delete monthly card");
+            const errMsg = error?.response?.data?.message || error?.message || "Failed to delete monthly card";
+            setDeleteModal({ isOpen: false, cardId: null, isDeleting: false });
+            showToastNotification('error', errMsg, "Deletion Failed");
         }
     };
 
@@ -213,12 +272,13 @@ const MonthlyMenorCard = () => {
         e.preventDefault();
 
         if (!internId) {
-            alert("Intern ID is missing. Please navigate to this page from the student list.");
+            showToastNotification('error', "Intern ID is missing. Please navigate to this page from the student list.", "Missing Intern ID");
             return;
         }
 
         if (!formData.month) {
-            alert("Please provide a valid month number.");
+            setFormError("Please provide a valid month number.");
+            showToastNotification('warning', "Please provide a valid month number.", "Month Required");
             return;
         }
 
@@ -238,6 +298,8 @@ const MonthlyMenorCard = () => {
         };
 
         try {
+            setSubmitting(true);
+            setFormError(null);
             if (editingCardId) {
                 await putMonthlyCardData(editingCardId, submissionData);
             } else {
@@ -245,10 +307,16 @@ const MonthlyMenorCard = () => {
             }
             setIsModalOpen(false);
             setEditingCardId(null);
+            setFormError(null);
+            showToastNotification('success', editingCardId ? "Monthly mentor card updated successfully!" : "Monthly mentor card saved successfully!", "Saved Successfully");
             fetchInternAndCards();
         } catch (error) {
             console.error("Error saving monthly mentor card:", error);
-            alert(error?.response?.data?.message || "Error saving monthly card data");
+            const errMsg = error?.response?.data?.message || error?.message || "Error saving monthly card data";
+            setFormError(errMsg);
+            showToastNotification('error', errMsg, "Submission Failed");
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -256,7 +324,7 @@ const MonthlyMenorCard = () => {
         <>
             <Navbar headData={internDetails?.fullName ? `${internDetails.fullName}'s Monthly Card` : "Monthly Mentor Card"} activeTab="Monthly Mentor Card" />
 
-            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-3.5 sm:p-6 font-sans rounded-2xl">
+            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-1 sm:p-6 font-sans rounded-2xl">
                 {/* Header Section */}
                 <div className="bg-white rounded-2xl p-4 sm:p-6 mb-6 border border-gray-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5 sm:gap-6 min-w-0">
@@ -565,6 +633,31 @@ const MonthlyMenorCard = () => {
 
                         <form onSubmit={handleSubmit} className="p-6 space-y-6">
 
+                            {/* In-Modal Inline Error / Validation Banner */}
+                            {formError && (
+                                <div className="bg-red-50/95 border border-red-200 text-red-800 rounded-xl p-3.5 flex items-start gap-3 shadow-xs animate-in fade-in duration-150">
+                                    <div className="w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                        </svg>
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-bold text-xs sm:text-sm text-red-900">Submission Error</p>
+                                        <p className="text-xs text-red-700 mt-0.5 leading-relaxed break-words">{formError}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormError(null)}
+                                        className="text-red-400 hover:text-red-600 transition-colors p-0.5"
+                                        title="Dismiss"
+                                    >
+                                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            )}
+
                             {/* Month & Attendance Header */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
                                 <div>
@@ -830,6 +923,100 @@ const MonthlyMenorCard = () => {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+            {/* Delete Confirmation Modal */}
+            {deleteModal.isOpen && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-[100] p-4">
+                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 text-center animate-in fade-in zoom-in-95 duration-150">
+                        <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 mx-auto flex items-center justify-center mb-4">
+                            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </div>
+                        <h3 className="text-lg font-bold text-gray-900 mb-1.5">Delete Monthly Mentor Card</h3>
+                        <p className="text-xs sm:text-sm text-gray-500 mb-6 leading-relaxed">
+                            Are you sure you want to delete this monthly mentor card record? This action will remove it from the intern's evaluation history.
+                        </p>
+                        <div className="flex items-center justify-center gap-3">
+                            <button
+                                type="button"
+                                disabled={deleteModal.isDeleting}
+                                onClick={() => setDeleteModal({ isOpen: false, cardId: null, isDeleting: false })}
+                                className="px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deleteModal.isDeleting}
+                                onClick={confirmDelete}
+                                className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-red-500 hover:bg-red-600 rounded-xl transition-all flex items-center gap-2 shadow-sm active:scale-95"
+                            >
+                                {deleteModal.isDeleting && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>}
+                                <span>{deleteModal.isDeleting ? 'Deleting...' : 'Delete Entry'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Toast Notification Container */}
+            {toast.show && (
+                <div className="fixed top-5 right-4 sm:right-6 z-[9999] max-w-sm w-full animate-in fade-in slide-in-from-top-4 duration-200">
+                    <div className={`p-4 rounded-2xl shadow-xl border flex items-start gap-3 backdrop-blur-md transition-all ${
+                        toast.type === 'error'
+                            ? 'bg-red-50/95 border-red-200 text-red-900'
+                            : toast.type === 'success'
+                            ? 'bg-emerald-50/95 border-emerald-200 text-emerald-900'
+                            : toast.type === 'warning'
+                            ? 'bg-amber-50/95 border-amber-200 text-amber-900'
+                            : 'bg-blue-50/95 border-blue-200 text-blue-900'
+                    }`}>
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                            toast.type === 'error'
+                                ? 'bg-red-100 text-red-600'
+                                : toast.type === 'success'
+                                ? 'bg-emerald-100 text-emerald-600'
+                                : toast.type === 'warning'
+                                ? 'bg-amber-100 text-amber-600'
+                                : 'bg-blue-100 text-blue-600'
+                        }`}>
+                            {toast.type === 'error' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                </svg>
+                            )}
+                            {toast.type === 'success' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                </svg>
+                            )}
+                            {toast.type === 'warning' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                                </svg>
+                            )}
+                            {toast.type === 'info' && (
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0z" />
+                                </svg>
+                            )}
+                        </div>
+                        <div className="flex-1 min-w-0 pt-0.5">
+                            <h4 className="text-xs sm:text-sm font-bold">{toast.title}</h4>
+                            <p className="text-xs mt-0.5 leading-relaxed break-words opacity-90">{toast.message}</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={closeToast}
+                            className="text-gray-400 hover:text-gray-700 p-1 rounded-lg transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
                     </div>
                 </div>
             )}

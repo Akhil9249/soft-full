@@ -23,4 +23,28 @@ const mentorCardSchema = new mongoose.Schema({
 
 mentorCardSchema.index({ internId: 1, startDate: -1 });
 
+// Helper to drop legacy index if it exists in the database
+const dropLegacyIndexes = async () => {
+    try {
+        if (mongoose.connection.readyState === 1) {
+            const coll = mongoose.connection.db.collection('mentorcards');
+            if (coll) {
+                const indexes = await coll.indexes();
+                const legacy = indexes.find(i => i.name === 'internId_1_week_1_mentorId_1');
+                if (legacy) {
+                    await coll.dropIndex('internId_1_week_1_mentorId_1');
+                    console.log('Dropped legacy unique index internId_1_week_1_mentorId_1');
+                }
+            }
+        }
+    } catch (err) {
+        // Safe to ignore if index does not exist or collection not initialized yet
+    }
+};
+
+mongoose.connection.on('connected', dropLegacyIndexes);
+if (mongoose.connection.readyState === 1) {
+    dropLegacyIndexes();
+}
+
 module.exports = mongoose.model("MentorCard", mentorCardSchema);

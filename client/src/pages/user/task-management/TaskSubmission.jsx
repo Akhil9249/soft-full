@@ -378,7 +378,7 @@ export const TaskSubmission = () => {
   const currentTask = selectedTask || tasks.find(t => t._id === formData.task) || (viewingSubmission?.task && typeof viewingSubmission.task === 'object' ? viewingSubmission.task : null);
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-3 sm:p-4 md:p-6 font-sans text-gray-800">
+    <div className="min-h-screen bg-gray-50/50 p-2 sm:p-4 md:p-6 font-sans text-gray-800">
       {/* Toast Notification */}
       {notification.show && (
         <div className="fixed top-6 right-6 z-50 flex items-center p-4 w-full max-w-xs text-gray-700 bg-white rounded-lg shadow-lg border border-gray-100">
@@ -407,7 +407,7 @@ export const TaskSubmission = () => {
       </Navbar>
 
       {/* Main Container */}
-      <div className="w-full bg-white rounded-xl shadow-2xl p-3 sm:p-4 md:p-6 lg:p-8">
+      <div className="w-full bg-white rounded-xl shadow-2xl p-2 sm:p-4 md:p-6 lg:p-8">
           {activeTab === 'tasks-list' ? (
             <div className="space-y-6">
               {/* Assigned Tasks Table */}

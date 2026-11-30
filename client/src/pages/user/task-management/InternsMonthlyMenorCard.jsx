@@ -92,9 +92,9 @@ const InternsMonthlyMenorCard = () => {
     }, []);
 
     return (
-        <div className="px-3">
+        <div className="px-2">
             <Navbar headData="My Monthly Evaluation" activeTab="Monthly Card" />
-            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-3.5 sm:p-6 font-sans rounded-2xl space-y-4 sm:space-y-6 mb-6">
+            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-1 sm:p-6 font-sans rounded-2xl space-y-4 sm:space-y-6 mb-6">
                 {/* Header Section */}
                 <div className="bg-white rounded-2xl p-4 sm:p-6 border border-gray-100 shadow-sm flex items-center justify-between">
                     <div className="flex items-center gap-3.5 sm:gap-6 min-w-0">

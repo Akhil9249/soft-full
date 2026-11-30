@@ -335,7 +335,7 @@ const WeeklySchedule = () => {
     return (
       <div className="min-h-screen">
         <Navbar headData={headData} activeTab={activeTab} />
-        <div className="p-4 sm:p-6 max-w-[1250px] mx-auto">
+        <div className="p-1 sm:p-6 max-w-[1270px] mx-auto">
           <div className="bg-white rounded-xl shadow-sm p-12">
             <div className="flex flex-col items-center justify-center gap-4">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
@@ -351,8 +351,8 @@ const WeeklySchedule = () => {
     return (
       <div className="min-h-screen">
         <Navbar headData={headData} activeTab={activeTab} />
-        <div className="p-4 sm:p-6 max-w-[1250px] mx-auto">
-          <div className="bg-white rounded-xl shadow-lg p-8 text-center max-w-md mx-auto">
+        <div className="p-3 sm:p-6 max-w-[1250px] mx-auto">
+          <div className="bg-white rounded-xl shadow-lg p-2 text-center max-w-md mx-auto">
             <svg className="w-16 h-16 text-red-500 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"></path>
             </svg>
@@ -371,8 +371,8 @@ const WeeklySchedule = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-4 pb-2 sm:p-6 lg:p-8 font-sans text-gray-800">
-      <div className="max-w-[1250px] mx-auto space-y-6">
+    <div className="min-h-screen bg-gray-50/50 p-3 pb-2 sm:p-6 lg:p-8 font-sans text-gray-800 w-full max-w-full overflow-x-hidden">
+      <div className="max-w-[1250px] mx-auto space-y-6 w-full min-w-0">
         <Navbar headData={headData} activeTab={activeTab} />
 
         {/* Date Selector Top Bar */}
@@ -420,10 +420,10 @@ const WeeklySchedule = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full min-w-0">
 
           {/* Left Column: Profile Card & My Batches (span 5) */}
-          <div ref={leftColRef} className="lg:col-span-5 space-y-6">
+          <div ref={leftColRef} className="lg:col-span-5 space-y-6 w-full min-w-0">
 
             {/* Profile Card */}
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
@@ -492,7 +492,7 @@ const WeeklySchedule = () => {
 
           {/* Right Column: Weekly Schedule Timeline (span 7) */}
           <div
-            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 flex flex-col min-h-0"
+            className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6 flex flex-col min-h-0 w-full min-w-0 overflow-hidden"
             style={leftColHeight ? { height: `${leftColHeight}px` } : {}}
           >
 
@@ -511,7 +511,7 @@ const WeeklySchedule = () => {
               </div>
             ) : (
               <div
-                className="flex-1 overflow-y-auto pr-1.5 min-h-0 [scrollbar-width:thin] [scrollbar-color:#fdba74_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-orange-200 hover:[&::-webkit-scrollbar-thumb]:bg-orange-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent"
+                className="flex-1 overflow-y-auto overflow-x-hidden pr-1.5 min-h-0 [scrollbar-width:thin] [scrollbar-color:#fdba74_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-orange-200 hover:[&::-webkit-scrollbar-thumb]:bg-orange-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent"
               >
                 <div className="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-[2px] before:bg-orange-100 pb-2">
                   {scheduleDetails.map((dayGroup, index) => (

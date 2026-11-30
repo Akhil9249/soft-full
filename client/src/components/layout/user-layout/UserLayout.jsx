@@ -25,7 +25,7 @@ const UserLayout = ({ children }) => {
           <div className="w-10"></div> {/* Spacer for centering */}
         </div>
 
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
           {children}
         </div>
       </main>

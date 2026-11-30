@@ -957,7 +957,7 @@ const Material = () => {
 
       {/* Material Details View Modal */}
       {showViewModal && <ViewMaterialModal />}
-      <div className='min-h-screen bg-gray-50/50 p-6 font-sans text-gray-800'>
+      <div className='min-h-screen bg-gray-50/50 p-2 font-sans text-gray-800'>
         <Navbar headData="Material" activeTab="Material List">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           </div>

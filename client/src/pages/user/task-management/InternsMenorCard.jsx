@@ -50,9 +50,17 @@ const InternsMenorCard = () => {
             const cards = response.data?.cards || [];
             const intern = response.data?.intern || null;
 
+            // Sort ascending by date (orderly by date: earliest date first)
+            const sortedCards = [...cards].sort((a, b) => {
+                const dateA = new Date(a.startDate || a.createdAt || 0).getTime();
+                const dateB = new Date(b.startDate || b.createdAt || 0).getTime();
+                if (dateA !== dateB) return dateA - dateB;
+                return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+            });
+
             setInternDetails(intern);
-            setMentorCards(cards);
-            calculateStats(cards);
+            setMentorCards(sortedCards);
+            calculateStats(sortedCards);
         } catch (error) {
             console.error("Error fetching mentor card data:", error);
         } finally {
@@ -65,9 +73,9 @@ const InternsMenorCard = () => {
     }, []);
 
     return (
-        <div className="px-3">
+        <div className="px-2">
             <Navbar headData="My Mentor Card" activeTab="My Card" />
-            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-3.5 sm:p-6 font-sans rounded-2xl space-y-4 sm:space-y-6 mb-6">
+            <div className="min-h-screen bg-gray-50/50 text-gray-700 p-1 sm:p-6 font-sans rounded-2xl space-y-4 sm:space-y-6 mb-6">
                 {/* Header Section */}
                 <div className="bg-white rounded-2xl p-4 sm:p-6 border border-gray-100 shadow-sm flex items-center justify-between">
                     <div className="flex items-center gap-3.5 sm:gap-6 min-w-0">
@@ -122,7 +130,7 @@ const InternsMenorCard = () => {
                                     mentorCards.map((row, idx) => (
                                         <tr key={row._id || idx} className="border-b border-gray-150 hover:bg-gray-50/50 transition-colors group">
                                             <td className="p-4 font-bold text-orange-600 border-r border-gray-150">
-                                                #{mentorCards.length - idx}
+                                                #{idx + 1}
                                             </td>
                                             <td className="p-4 text-xs text-gray-600 whitespace-nowrap font-medium">
                                                 {row.startDate ? new Date(row.startDate).toLocaleDateString('en-GB') : '-'}
@@ -173,7 +181,7 @@ const InternsMenorCard = () => {
                                 {/* Top Row: Index Badge & Date */}
                                 <div className="flex items-center justify-between pb-2.5 border-b border-gray-100">
                                     <span className="px-2.5 py-1 bg-orange-50 text-orange-600 font-extrabold text-sm rounded-lg border border-orange-100">
-                                        #{mentorCards.length - idx}
+                                        #{idx + 1}
                                     </span>
                                     <div className="text-xs text-gray-600 font-medium">
                                         {row.startDate ? new Date(row.startDate).toLocaleDateString('en-GB') : '-'}

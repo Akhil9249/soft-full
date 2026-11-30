@@ -48,6 +48,7 @@ export const WeeklySchedule = () => {
   const [deletingScheduleId, setDeletingScheduleId] = useState(null);
 
   const [showCloneModal, setShowCloneModal] = useState(false);
+  const [cloneFromDate, setCloneFromDate] = useState('');
   const [cloneTargetDate, setCloneTargetDate] = useState('');
   const [cloneError, setCloneError] = useState('');
   const [cloningSchedules, setCloningSchedules] = useState(false);
@@ -137,8 +138,11 @@ export const WeeklySchedule = () => {
   };
 
   const openCloneModal = () => {
-    if (startDate) {
-      const [year, month, day] = startDate.split('-').map(Number);
+    const currentFrom = startDate || getDefaultDates().startDate;
+    setCloneFromDate(currentFrom);
+
+    if (currentFrom) {
+      const [year, month, day] = currentFrom.split('-').map(Number);
       const nextWeekSunday = new Date(year, month - 1, day + 7);
       const formatToYYYYMMDD = (d) => {
         const y = d.getFullYear();
@@ -155,12 +159,29 @@ export const WeeklySchedule = () => {
     setShowCloneModal(true);
   };
 
+  const handleFromDateChange = (val) => {
+    if (val) {
+      const { startDate: fromStart } = getWeekRange(val);
+      setCloneFromDate(fromStart);
+      const { startDate: targetStart } = getWeekRange(cloneTargetDate);
+      if (cloneTargetDate && fromStart === targetStart) {
+        setCloneError('Target week cannot be the same as the source from week!');
+      } else {
+        setCloneError('');
+      }
+    } else {
+      setCloneFromDate('');
+      setCloneError('');
+    }
+  };
+
   const handleTargetDateChange = (val) => {
     if (val) {
       const { startDate: targetStart } = getWeekRange(val);
       setCloneTargetDate(targetStart);
-      if (targetStart === startDate) {
-        setCloneError('Target date cannot be within the current week!');
+      const { startDate: fromStart } = getWeekRange(cloneFromDate);
+      if (cloneFromDate && targetStart === fromStart) {
+        setCloneError('Target week cannot be the same as the source from week!');
       } else {
         setCloneError('');
       }
@@ -171,28 +192,44 @@ export const WeeklySchedule = () => {
   };
 
   const handleCloneSchedule = async () => {
+    if (!cloneFromDate) {
+      showModalMessage('Please select a from date first!', 'warning');
+      return;
+    }
+
     if (!cloneTargetDate) {
       showModalMessage('Please select a target date first!', 'warning');
       return;
     }
 
+    const { startDate: fromStart, endDate: fromEnd } = getWeekRange(cloneFromDate);
     const { startDate: targetStart, endDate: targetEnd } = getWeekRange(cloneTargetDate);
 
-    if (targetStart === startDate) {
-      showModalMessage('Target week cannot be the current week! Please select a date in a different week.', 'warning');
-      return;
-    }
-
-    if (weeklySchedules.length === 0) {
-      showModalMessage('The current week has no schedule blocks to clone!', 'warning');
+    if (targetStart === fromStart) {
+      showModalMessage('Target week cannot be the same as the source from week! Please select a date in a different week.', 'warning');
       return;
     }
 
     try {
       setCloningSchedules(true);
 
+      const effectiveBranch = isStaffWithoutBranchControl ? (localStorage.getItem("branch") || selectedBranch) : selectedBranch;
+
+      let sourceSchedules = [];
+      if (fromStart === startDate && fromEnd === endDate) {
+        sourceSchedules = weeklySchedules;
+      } else {
+        const res = await getWeeklySchedulesData(fromStart, fromEnd, effectiveBranch);
+        sourceSchedules = (res.data || []).filter(ws => ws.mentor?.employmentStatus === 'Active');
+      }
+
+      if (sourceSchedules.length === 0) {
+        showModalMessage('The selected from week has no schedule blocks to clone!', 'warning');
+        return;
+      }
+
       // Create new schedule objects
-      const clonePromises = weeklySchedules.map(async (scheduleDoc) => {
+      const clonePromises = sourceSchedules.map(async (scheduleDoc) => {
         const batchIds = scheduleDoc.schedule?.sub_details?.batch?.map(b => b._id) || [];
 
         const newScheduleData = {
@@ -1610,8 +1647,23 @@ export const WeeklySchedule = () => {
               </div>
               <div className="mt-2 space-y-4">
                 <p className="text-sm text-gray-500">
-                  This will clone the current week's schedule ({formatDate(startDate)} - {formatDate(endDate)}) to a target week containing the date you select below.
+                  This will clone the schedule from the selected from week to the target week.
                 </p>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-gray-600 uppercase">Select From Date</label>
+                  <input
+                    type="date"
+                    disabled={cloningSchedules}
+                    className="w-full p-2.5 text-sm border rounded-lg shadow-sm focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none transition border-gray-300"
+                    value={cloneFromDate}
+                    onChange={(e) => handleFromDateChange(e.target.value)}
+                  />
+                  {cloneFromDate && (
+                    <p className="text-xs text-orange-600 font-medium">
+                      From Week: {formatDate(getWeekRange(cloneFromDate).startDate)} - {formatDate(getWeekRange(cloneFromDate).endDate)}
+                    </p>
+                  )}
+                </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-semibold text-gray-600 uppercase">Select Target Date</label>
                   <input
@@ -1623,6 +1675,11 @@ export const WeeklySchedule = () => {
                     value={cloneTargetDate}
                     onChange={(e) => handleTargetDateChange(e.target.value)}
                   />
+                  {cloneTargetDate && !cloneError && (
+                    <p className="text-xs text-orange-600 font-medium">
+                      Target Week: {formatDate(getWeekRange(cloneTargetDate).startDate)} - {formatDate(getWeekRange(cloneTargetDate).endDate)}
+                    </p>
+                  )}
                   {cloneError && (
                     <p className="text-xs text-red-500 font-medium mt-1">
                       ⚠️ {cloneError}
@@ -1642,7 +1699,7 @@ export const WeeklySchedule = () => {
               </button>
               <button
                 type="button"
-                disabled={cloningSchedules || !cloneTargetDate || !!cloneError}
+                disabled={cloningSchedules || !cloneFromDate || !cloneTargetDate || !!cloneError}
                 className="inline-flex justify-center items-center rounded-lg border border-transparent px-4 py-2 bg-orange-500 text-sm font-medium text-white hover:bg-orange-600 focus:outline-none transition disabled:opacity-50 disabled:cursor-not-allowed"
                 onClick={handleCloneSchedule}
               >
